@@ -77,7 +77,11 @@ window.kistDemoWord=(rows,checked)=>{
   template.remove();
   for(const row of rows){
     const tr=template.cloneNode(true),values=[checked.has(row.key)?'☑':'☐',row.date,row.order,row.ticket,row.product,row.total??'—',row.ready??'—',row.initial,row.required,row.actual];
-    [...tr.getElementsByTagNameNS(ns,'tc')].forEach((cell,i)=>{const t=cell.getElementsByTagNameNS(ns,'t')[0];t.textContent=String(values[i])});table.append(tr);
+    [...tr.getElementsByTagNameNS(ns,'tc')].forEach((cell,i)=>{
+      const p=cell.getElementsByTagNameNS(ns,'p')[0],runs=[...p.getElementsByTagNameNS(ns,'r')],style=runs[0].getElementsByTagNameNS(ns,'rPr')[0].cloneNode(true);
+      runs.forEach(run=>run.remove());
+      String(values[i]).split('\n').forEach((line,j)=>{const run=doc.createElementNS(ns,'w:r');run.append(style.cloneNode(true));if(j)run.append(doc.createElementNS(ns,'w:br'));const t=doc.createElementNS(ns,'w:t');t.textContent=line;run.append(t);p.append(run)});
+    });table.append(tr);
   }
   parts['word/document.xml']=new XMLSerializer().serializeToString(doc);
   const encoder=new TextEncoder(),files=[],central=[],data=[];let offset=0;
