@@ -130,7 +130,7 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=num
 .flat-journal .tablehead,.flat-journal .group{min-width:350px}.flat-journal .row{padding-left:0;padding-right:0}
 }
 .report-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 6px;color:var(--blue);text-decoration:none}.flat-journal .tablehead,.flat-journal .row{grid-template-columns:5ch 4ch 5ch 11ch 5ch 6ch minmax(10ch,1fr) 1ch}.flat-journal{overflow-x:auto}.flat-journal .tablehead,.flat-journal .group{min-width:660px}@media(max-width:600px){.flat-journal .tablehead,.flat-journal .row{grid-template-columns:5ch 4ch 4ch minmax(3ch,1fr) 4.5ch 5.5ch 13.6ch 1ch;column-gap:1ch}.flat-journal .tablehead,.flat-journal .group{min-width:430px}}
-</style></head><body><header><button type="button" id="screenBack">← Назад</button><div class="eyebrow"><span class="logo" aria-label="ЗУМ, временный текстовый знак">ЗУМ</span><span id="screen">M05-19 · UI044</span></div><div class="topline"><div><h1 id="heading">Термист</h1><div class="who" id="who"></div></div><button id="furnaceView" type="button">Что в печах</button><button class="plus" id="add" aria-label="Добавить работу">+</button></div></header><main id="main"></main><div class="bottom"><p class="hint legend" id="legend">— Не начато · <span class="working">Т/О В работе</span> · <span class="done">твёрдость Завершено</span></p><div class="connection" id="connection" role="status" aria-live="polite"></div><div id="journalHistory"></div><div class="utility"><a id="advanced" href="/?view=advanced">Паспорта и садки</a><button id="logout">Выйти</button></div><details><summary>О журнале</summary><span id="demoInfo" hidden>Учебные записи сохраняются только в этом браузере. </span>Завершено — обработка записана, это не оценка соответствия и не разрешение на продукцию. Решение диспетчера и ОТК ведётся отдельно. Твёрдость вводится с единицей, если она известна. ЗУМ — временный текстовый знак до получения логотипа. <button id="export">Скачать историю</button></details></div><div id="toast" role="status" hidden></div><script>
+.thermal-view,.instruction-note{padding:18px 16px}.thermal-view #temperatureChart{padding:10px 0;line-height:1.55}.instruction-note{margin-top:24px}.instruction-note h3{margin:0 0 12px;font-size:17px}.instruction-note .hint{margin:0}#discardEdits{display:block;margin:10px auto}#discardEdits[hidden]{display:none}</style></head><body><header><button type="button" id="screenBack">← Назад</button><div class="eyebrow"><span class="logo" aria-label="ЗУМ, временный текстовый знак">ЗУМ</span><span id="screen">M05-19 · UI044</span></div><div class="topline"><div><h1 id="heading">Термист</h1><div class="who" id="who"></div></div><button id="furnaceView" type="button">Что в печах</button><button class="plus" id="add" aria-label="Добавить работу">+</button></div></header><main id="main"></main><div class="bottom"><p class="hint legend" id="legend">— Не начато · <span class="working">Т/О В работе</span> · <span class="done">твёрдость Завершено</span></p><div class="connection" id="connection" role="status" aria-live="polite"></div><div id="journalHistory"></div><div class="utility"><a id="advanced" href="/?view=advanced">Паспорта и садки</a><button id="logout">Выйти</button></div><details><summary>О журнале</summary><span id="demoInfo" hidden>Учебные записи сохраняются только в этом браузере. </span>Завершено — обработка записана, это не оценка соответствия и не разрешение на продукцию. Решение диспетчера и ОТК ведётся отдельно. Твёрдость вводится с единицей, если она известна. ЗУМ — временный текстовый знак до получения логотипа. <button id="export">Скачать историю</button></details></div><div id="toast" role="status" hidden></div><script>
 (function webpackUniversalModuleDefinition(root, factory) {
 	if(typeof exports === 'object' && typeof module === 'object')
 		module.exports = factory();
@@ -10295,12 +10295,36 @@ function status(s){if(s!==undefined)notice=s;const message=notice||(pending?'З�
 function download(name,data){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function accept(j){if(j.database!==boot.database)throw Error('База заменена. Перезагрузите страницу и войдите заново.');current={...j,user:me}}
 function error(s){formError=s;const e=$('#error');if(e){e.textContent=s;e.focus()}else status(s)}
-async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0325'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
-const draftKey=()=>key+'.draft.'+(selected||'new');function clearDraft(){localStorage.removeItem(draftKey())}function formData(){const f=$('#form');if(!f)return null;const data={conformity:'',...Object.fromEntries(new FormData(f))},prior=record(selected)?.data;
-if(data.ticket!==undefined){data.repeat=!!f.elements.repeat.checked;const source=prior||read(draftKey())||nextCycle;data.order=data.customerOrder??source?.order??'';delete data.customerOrder;data.name=source?.name||'';data.cycleOf=prior?.cycleOf||(selected?.startsWith('next:')?selected.slice(5):'');}
-return {...data,...formTimes}}
-function captureTimeEdit(ev){const name=ev.target?.name;if(name==='start'||name==='end')formTimes[name]=ev.target.value;saveDraft();if($('#review'))$('#review').disabled=true}
-function saveDraft(){if(!writer)return;const d=formData();if(d){dirty=true;write(draftKey(),d)}}
+async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
+let formBaseline=null;
+const draftKey=()=>key+'.draft.'+(selected||'new');function clearDraft(){localStorage.removeItem(draftKey())}function formData(f=$('#form'),times=formTimes,useDraft=true){
+ if(!f)return null;
+ const data={conformity:'',...Object.fromEntries(new FormData(f))},prior=record(selected)?.data;
+ const source=prior||(useDraft?read(draftKey()):null)||nextCycle;
+ data.workKind=data.workKind||source?.workKind||'heat';
+ if(data.ticket!==undefined){data.repeat=!!f.elements.repeat?.checked;data.order=data.customerOrder??source?.order??'';delete data.customerOrder;data.name=source?.name||'';data.cycleOf=prior?.cycleOf||(selected?.startsWith('next:')?selected.slice(5):'');}
+ return {...data,...times};
+}
+function formSignature(data){
+ if(!data)return null;
+ const normalized={...data};
+ for(const field of ['qty','orderTotal'])if(field in normalized)normalized[field]=normalized[field]==null||String(normalized[field]).trim()===''?null:Number(normalized[field]);
+ for(const field of ['start','end'])if(normalized[field]){const date=new Date(normalized[field]);if(!Number.isNaN(date.getTime()))normalized[field]=date.toISOString();}
+ return JSON.stringify(Object.keys(normalized).sort().map(key=>[key,normalized[key]]));
+}
+function captureTimeEdit(ev){
+ const name=ev.target?.name;
+ if((name==='start'||name==='end')&&ev.target.value!==local(formTimes[name]))formTimes[name]=ev.target.value;
+ saveDraft();
+}
+function saveDraft(){
+ if(!writer)return;
+ const d=formData();if(!d)return;
+ dirty=formSignature(d)!==formBaseline;
+ if(dirty)write(draftKey(),d);else clearDraft();
+ const cancel=$('#discardEdits');if(cancel)cancel.hidden=!dirty;
+ const review=$('#review');if(review)review.disabled=!allowed()||reviewed(record(selected))||dirty;
+}
 function conflictComparison(e){
   if(!e||comparison?.record!==e.record)return '';
   const localData=comparison.data;
@@ -10370,6 +10394,11 @@ function dispatchControl(e){
   const reason=dispatchReason(e),checked=accounted(e),editable=me.role==='dispatcher'&&!busy&&!pending&&!reason;
   return '<div class="dispatcher-control"><label><input type="checkbox" id="dispatcherCheck" '+(checked?'checked ':'')+(editable?'':'disabled')+'> Диспетчер</label><p class="hint">'+esc(checked?'Перенос результатов в Цех_сводная отмечен.':reason||(me.role==='dispatcher'?'Отметь после ручного переноса результатов в Цех_сводная.':'Отметку переноса ставит Диспетчер.'))+'</p></div>';
 }
+function auditData(d){
+ const common='<br>'+esc((d.ticket||d.order)+' · '+productName(d)+' · '+(d.qty??'—')+' шт. · '+d.steel);
+ if(d.workKind==='hardness_control')return common+'<br>Контроль твёрдости · Без Т/О<br>Контроль: '+esc(fmt(d.end))+'<br>Факт: '+esc(d.final+' '+(d.hardnessScale||''))+'<br>Требование: '+esc(d.qrHardness||'—');
+ return common+'<br>Печь: '+esc(furnaces[d.furnace]||'не указана')+' · '+esc(d.mode||'—')+'<br>Среда: '+esc(d.actualMedium||d.medium||'—')+'<br>Начальная: '+esc(d.initial||'—')+' · конечная: '+esc(d.final||'—')+'<br>Начало: '+esc(d.start?fmt(d.start):'—')+'<br>Окончание: '+esc(d.end?fmt(d.end):'—');
+}
 function auditHTML(events){
   const source=new Map(),rows=[];
   for(const event of entries()){
@@ -10377,7 +10406,7 @@ function auditHTML(events){
     if(!events.includes(event))continue;
     const d=event.data||source.get(event.record),label=event.dispatchOf?(event.accounted?'Диспетчер отметил перенос в Цех_сводная':'Диспетчер снял отметку переноса'):event.voidReason?'Удалена рабочая запись':event.reviewOf?'Проверка Старшим термистом':event.orderDecision?(event.orderDecision==='close'?'Наряд закрыт':'Наряд открыт повторно'):'Сохранение записи';
     rows.push({event,html:'<p><b>'+esc(label)+'</b><br>'+esc(actorName(event))+' · '+esc(fmt(event.recordedAt))+
-      (d?'<br>'+esc((d.ticket||d.order)+' · '+productName(d)+' · '+(d.qty??'—')+' шт. · '+d.steel)+'<br>Печь: '+esc(furnaces[d.furnace]||'не указана')+' · '+esc(d.mode||'—')+'<br>Среда: '+esc(d.actualMedium||d.medium||'—')+'<br>Начальная: '+esc(d.initial||'—')+' · конечная: '+esc(d.final||'—')+'<br>Начало: '+esc(d.start?fmt(d.start):'—')+'<br>Окончание: '+esc(d.end?fmt(d.end):'—'):'<br>'+esc(event.record))+
+      (d?auditData(d):'<br>'+esc(event.record))+
       (event.voidReason?'<br>Причина: '+esc(event.voidReason):'')+'</p>'});
   }
   return rows.sort((a,b)=>a.event.recordedAt.localeCompare(b.event.recordedAt)).map(row=>row.html).join('');
@@ -10449,7 +10478,7 @@ function list(){
   const needsReview=e=>stateOf(e.data)==='done'&&!reviewed(e);
   const matches=e=>inPeriod(e)&&(filter!=='review'||needsReview(e))&&(!journalFilters.actor||e.actor===journalFilters.actor)&&(!journalFilters.repeat||e.data.repeat)&&(!journalFilters.reviewed||reviewed(e))&&(!journalFilters.unreviewed||!reviewed(e))&&(!journalFilters.unaccounted||!accounted(e));
   const ticket=e=>e.data.ticket||e.data.order||'—';
-  const when=e=>e.data.start||e.data.date||e.recordedAt;
+  const when=e=>e.data.start||(e.data.workKind==='hardness_control'?e.data.end:'')||e.data.date||e.recordedAt;
   const sortValue=e=>orderBy==='order'?shortOrder(e.data.order):orderBy==='ticket'?ticket(e):orderBy==='actor'?actorName(e):orderBy==='steel'?e.data.steel:orderBy==='repeat'?Number(e.data.repeat===true):'';
   const compare=(a,b)=>String(sortValue(a)).localeCompare(String(sortValue(b)),'ru',{numeric:true})*(orderBy==='repeat'?-1:1)
     ||when(b).localeCompare(when(a))||b.recordedAt.localeCompare(a.recordedAt);
@@ -10467,6 +10496,7 @@ function list(){
   const cells=(value,length,cls='',checked=false,dispatched=false)=>'<span class="'+cls+'" title="'+esc(value)+'">'+esc(String(value).slice(0,length))+(checked?'<span class="reviewmark" title="Проверено Старшим термистом"> ✓</span>':'')+(dispatched?'<span class="dispatchmark" title="Учтено Диспетчером в Цех_сводная">✓</span>':'')+'</span>';
   const tableHead=cls=>'<div class="tablehead '+cls+'"><span>Наряд</span>'+(flatJournal?'<span>Заказ</span>':'')+'<span>Фамилия</span><span>Изделие</span><span>Сталь</span><span>Шт.</span><span>Статус</span><span></span></div>';
   const row=(e,count,charge)=> {
+    if(e.data.workKind==='hardness_control')charge='Без Т/О';
     const d=e.data,state=stateOf(d),title=state==='done'?d.final:state==='working'?(d.mode||(d.ticket?'—':'Т/О')):(d.mode||'—');
     return '<button class="row" data-record="'+esc(e.record)+'">'+cells(ticket(e),100,'order')+(flatJournal?cells(shortOrder(d.order),100,'customer-order'):'')+cells(actorName(e),5)+cells((charge?charge+' · ':'')+(productName(d)||'—'),charge?100:11,'name')+cells(d.steel||'—',5)+cells(count,100,'quantity')+cells(title,100,'state '+state+(d.conformity==='no'?' nonconforming':''),reviewed(e),accounted(e))+cells(d.repeat?'п':'',1,'repeat')+'</button>';
   };
@@ -10501,7 +10531,7 @@ function list(){
       if(filter==='review'&&!matches(latest))latest=cycles.filter(matches).at(-1);
       const expanded=openCharges.has(root)||filter==='review';
       const denominator=cycles[0].data.qty??null;
-      const label='Садка '+(i+1);
+      const label=latest.data.workKind==='hardness_control'?'Без Т/О':'Садка '+charges.slice(0,i+1).filter(([,c])=>c[0].data.workKind!=='hardness_control').length;
       return '<div class="charge-line"><button type="button" aria-label="Циклы '+label+'" aria-expanded="'+expanded+'" data-charge-toggle="'+esc(root)+'">'+(expanded?'▾':'▸')+'</button>'+
         row(latest,count(processed(latest),denominator),label)+'</div>'+
         (expanded?'<div class="charge-history">'+cycles.filter(e=>e.record!==latest.record).map(e=>row(e,count(processed(e),denominator),'')).join('')+'</div>':'');
@@ -10521,7 +10551,7 @@ function family(e){
 }
 function cycleList(e){
   const related=family(e).reverse(), done=related.filter(x=>stateOf(x.data)==='done');
-  return '<div class="cycle-list"><h2>Завершённые операции</h2>'+(done.map(x=>'<button type="button" data-record="'+esc(x.record)+'">'+esc((x.data.mode||productName(x.data)||'Операция'))+(x.data.repeat?' · п':'')+' · '+esc(fmt(x.data.start))+' — '+esc(fmt(x.data.end))+'</button>').join('')||'<p class="hint">Пока нет завершённых операций</p>')+
+  return '<div class="cycle-list"><h2>Завершённые операции</h2>'+(done.map(x=>'<button type="button" data-record="'+esc(x.record)+'">'+esc((x.data.workKind==='hardness_control'?'Без Т/О':x.data.mode||productName(x.data)||'Операция'))+(x.data.repeat?' · п':'')+' · '+esc(fmt(x.data.start))+' — '+esc(fmt(x.data.end))+'</button>').join('')||'<p class="hint">Пока нет завершённых операций</p>')+
     related.filter(x=>x.record!==e?.record&&stateOf(x.data)!=='done').map(x=>'<button type="button" data-record="'+esc(x.record)+'">'+esc(x.data.mode||'Операция')+(x.data.repeat?' · п':'')+' · '+(x.data.start?'В работе':'Не начато')+'</button>').join('')+'</div>';
 }
 function paperDraft(prior,number,paper,sharedTotal){
@@ -10543,18 +10573,18 @@ function paperDraft(prior,number,paper,sharedTotal){
     diameter:thread?.[1]||'',length:length||'',steel:steel||''};
 }
 function paperFields(d){
-  if(!d.qrProduct&&!d.qrHardness)return '';
+  if(!d.qrProduct&&!d.qrHardness&&d.workKind!=='hardness_control')return '';
   const input=(n,label)=>'<label>'+label+'<textarea name="'+n+'" maxlength="500" '+(!writer?'disabled':'')+'>'+esc(d[n]||'')+'</textarea></label>';
   return '<div class="qr-details">'+input('qrProduct','Обозначение изделия из QR')+
     input('qrHardness','Требуемая твёрдость из QR')+'</div>';
 }
 function cycleFields(d,e,closed){
-  if((e||d.order||selected?.startsWith('charge:'))&&d.ticket===undefined)return field('order','Заказ',orderNumber(d.order))+field('name','Наименование',d.name);
+  if((e||d.order||selected?.startsWith('charge:'))&&d.ticket===undefined)return field('order','Заказ',orderNumber(d.order))+field('name','Наименование',d.name)+(d.workKind==='hardness_control'?paperFields(d):'');
   return field('ticket','Наряд',d.ticket||'')+(writer&&!closed&&(!e||d.ticket)&&!d.cycleOf&&!selected?.startsWith('charge:')?'<button type="button" id="scanTicket">Сканировать QR наряда</button>':'')+(!d.product&&d.name?'<p class="hint">'+esc(d.name)+'</p>':'')+
     field('customerOrder',d.qrProduct?'Документ-основание из QR':'№ Заказа',d.order||'')+paperFields(d)+
     selectField('product','Вид продукции',[['','Выбери'],...['Болт','Шпилька','Гайка'].map(x=>[x,x])],d.product)+
     field('diameter','Диаметр / резьба',d.diameter||'')+field('length','Длина',d.length||'')+
-    '<label><input name="repeat" type="checkbox" '+(d.repeat?'checked':'')+' '+(!writer?'disabled':'')+'> Повторно · незапланированный цикл</label>';
+    (d.workKind==='hardness_control'?'':'<label><input name="repeat" type="checkbox" '+(d.repeat?'checked':'')+' '+(!writer?'disabled':'')+'> Повторно · незапланированный цикл</label>');
 }
 function referenceFields(d){
   return '<details id="recommendation" open><summary>Рекомендуемые режимы Т/О</summary><div id="recommendationBody"></div></details>'+
@@ -10567,7 +10597,7 @@ function assessmentField(value){
     (writer?'<button type="button" id="clearAssessment" '+(value?'':'hidden')+'>Снять оценку</button>':'');
 }
 async function readApi(path,action,fields={}){
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0325'},
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},
     body:JSON.stringify({action,command:uuid(),database:current.database,...fields})});
   const data=await response.json();
   if(!response.ok)throw Error(data.error);
@@ -10651,7 +10681,7 @@ function furnaceScreen(){
   const active=records().filter(e=>e.data.start&&!e.data.end&&e.data.furnace);
   const chargeNumbers=new Map();
   for(const order of journalOrders()){
-    [...order.charges.keys()].forEach((record,index)=>chargeNumbers.set(record,index+1));
+    [...order.charges].filter(([,cycles])=>cycles[0].data.workKind!=='hardness_control').forEach(([record],index)=>chargeNumbers.set(record,index+1));
   }
   const headers=['Печь','Наряд','№','Изделие','Сталь','Режим','Темп.'];
   return '<div class="furnaces"><h2>Что сейчас в печах</h2><table class="furnace-live"><colgroup>'+
@@ -10674,7 +10704,7 @@ function furnaceScreen(){
     }).join('')+'</tbody></table></div>';
 }
 function telemetryMessage(status){
-  return ({unmapped:'Канал температуры не привязан',unconfigured:'OwenCloud не подключён',unavailable:'OwenCloud временно недоступен',empty:'Нет измерений за выбранный период'})[status]||'Нет данных';
+  return ({unmapped:'Канал температуры не привязан',unconfigured:'OwenCloud не подключён',unavailable:'OwenCloud временно недоступен',empty:'В архиве ОВЕН пока нет измерений за этот период',missing_channel:'ОВЕН не вернул канал температуры этой печи. Проверь привязку канала.',sensor_error:'В архиве есть только ошибки датчика; достоверных температур нет'})[status]||'Нет данных';
 }
 function displayTemperature(id,label){
   temperatureLabels.set(id,label);
@@ -10750,8 +10780,7 @@ function openFurnaceHistory(id){
     try{
       const result=await readApi('/api/heat-telemetry','furnace_archive',{furnace:id,from,to});
       if(revision!==request||!dialog.isConnected)return;
-      chart.innerHTML=result.status==='ok'?temperatureChart(result.points,result.start,result.end):
-        '<p>'+esc(telemetryMessage(result.status))+'</p>';
+      chart.innerHTML=archiveHTML(result);
     }catch(e){if(revision===request&&dialog.isConnected)chart.textContent=e.message}
   };
 }
@@ -10772,17 +10801,28 @@ function temperatureChart(points,from,to){
   }
   return '<svg class="chart" role="img" aria-label="Фактическая температура печи" viewBox="0 0 500 168"><text x="2" y="20">'+high+' °C</text><text x="2" y="140">'+low+' °C</text><path d="'+path+'"/>'+dots.join('')+'<text x="45" y="160">'+esc(fmt(from))+'</text><text x="485" y="160" text-anchor="end">'+esc(fmt(to))+'</text></svg>';
 }
+let chartRequest=0;
+function archiveHTML(result,edited=false){
+ const furnace=furnaces[result.furnace]||'Печь';
+ const period='<p class="hint">'+esc(furnace)+' · '+esc(fmt(result.start))+' — '+esc(fmt(result.end))+'</p>';
+ const note=edited?'<p class="hint">График по сохранённой записи. Правки формы в нём не применены.</p>':'';
+ let content=result.status==='ok'?temperatureChart(result.points,result.start,result.end):'<p>'+esc(telemetryMessage(result.status))+'</p>';
+ if(result.status==='empty')content+='<p class="hint">Архив ОВЕН не вернул точек в этом интервале. Сразу после начала они могут ещё не поступить. Повтори просмотр позже; если период уже прошёл — проверь связь прибора и архив этой печи в ОВЕН.</p>';
+ return note+period+content;
+}
 async function viewChart(){
-  const e=record(selected), target=$('#temperatureChart');
-  if(dirty){target.textContent='Сохрани изменения перед просмотром графика';return}
-  if(!e?.data.start){target.textContent='Сохрани начало цикла';return}
-  if(!e.data.furnace){target.textContent='Печь не указана';return}
-  if(demo){target.textContent='Архив доступен в общей базе';return}
-  target.textContent='Загружаем архив…';
-  try{
-    const result=await readApi('/api/heat-telemetry','archive',{record:e.record});
-    target.innerHTML=result.status==='ok'?temperatureChart(result.points,result.start,result.end):'<p>'+esc(telemetryMessage(result.status))+'</p>';
-  }catch(e){target.textContent=e.message}
+ const e=record(selected), target=$('#temperatureChart'), request=++chartRequest;
+ if(!e?.data.start){target.textContent='Для графика нужно сохранённое начало цикла';return}
+ if(e.data.workKind==='hardness_control'){target.textContent='Для контроля без Т/О график нагрева не применяется';return}
+ if(!e.data.furnace){target.textContent='В сохранённой записи печь не указана';return}
+ if(demo){target.textContent='Архив доступен в общей базе';return}
+ const edited=dirty;
+ target.textContent='Загружаем архив…';
+ try{
+  const result=await readApi('/api/heat-telemetry','archive',{record:e.record});
+  if(request!==chartRequest||!target.isConnected||selected!==e.record)return;
+  target.innerHTML=archiveHTML(result,edited);
+ }catch(error){if(request===chartRequest&&target.isConnected&&selected===e.record)target.textContent=error.message}
 }
 function orderPrefix(){const value=record(selected)?.data.order||nextCycle?.order;return value&&!/^З\s*[-–—]/i.test(value)?'':'З-'}
 function orderNumber(v){return orderPrefix()?String(v??'').replace(/^З\s*[-–—]\s*/i,''):v}
@@ -10795,15 +10835,19 @@ function suggestSteels(){const input=$('#f-steel'),list=$('#steel-options');if(!
 function selectSteel(value){$('#f-steel').value=value;saveDraft();if($('#review'))$('#review').disabled=true;$('#f-steel').focus();closeSteels();showRecommendation()}
 function bindSteel(){const input=$('#f-steel');if(!input||!writer)return;input.oninput=suggestSteels;input.onfocus=suggestSteels;input.onkeydown=ev=>{const options=[...document.querySelectorAll('[data-steel]')];if(ev.key==='Escape'){closeSteels();return}if(['ArrowDown','ArrowUp'].includes(ev.key)&&options.length){ev.preventDefault();steelIndex=(steelIndex+(ev.key==='ArrowDown'?1:-1)+options.length)%options.length;options.forEach((x,i)=>x.setAttribute('aria-selected',String(i===steelIndex)));input.setAttribute('aria-activedescendant',options[steelIndex].id);options[steelIndex].scrollIntoView?.({block:'nearest'})}if(ev.key==='Enter'&&steelIndex>=0&&!$('#steel-options').hidden){ev.preventDefault();selectSteel(options[steelIndex].dataset.steel)}};input.onblur=()=>setTimeout(()=>{if(!document.activeElement?.closest('.steel-control'))closeSteels()},150)}
 function field(n,label,v,type='text',required=false,displayOnly=false){const fixedTicket=(n==='order'&&selected?.startsWith('charge:')&&nextCycle?.ticket===undefined)||n==='ticket'&&(record(selected)?.data.ticket||selected?.startsWith('charge:')||(selected?.startsWith('next:')&&family(record(selected.slice(5))).some(x=>x.data.ticket)));const width={ticket:5,diameter:2,length:3}[n];return `<div class="field"><label for="f-${n}">${label}</label>${n==='order'?'<span class="order-prefix" aria-hidden="true">'+esc(orderPrefix())+'</span>':''}<input id="f-${n}" ${displayOnly?'':'name="'+n+'"'} type="${type}" value="${esc(v)}" ${required?'required':''} ${['qty','orderTotal'].includes(n)?'min="0" max="1000000000" step="1" inputmode="numeric"':''} ${type==='text'?'maxlength="'+(width||500)+'"':''} ${width?'inputmode="numeric"':''} ${type==='datetime-local'?'autocomplete="off"':''} ${!writer?'disabled':fixedTicket||displayOnly?'readonly':''}></div>`}
-function operationData(e){
-  const draft=read(draftKey());
+function workKindField(d,e,closed){
+ const fixed=!!(closed||e?.data.start||e?.data.end||d.cycleOf||family(e).length>1);
+ return '<div class="field"><label for="f-workKind">Вид работы</label><select id="f-workKind" name="workKind" '+(!writer||fixed?'disabled':'')+'>'+[['heat','Термообработка'],['hardness_control','Контроль твёрдости без Т/О']].map(([value,label])=>'<option value="'+value+'" '+((d.workKind||'heat')===value?'selected':'')+'>'+label+'</option>').join('')+'</select></div>';
+}
+function operationData(e,useDraft=true){
+  const draft=useDraft?read(draftKey()):null;
   if(nextCycle&&(selected?.startsWith('next:')||selected?.startsWith('charge:'))){
     return {...nextCycle,...draft,cycleOf:nextCycle.cycleOf,ticket:nextCycle.ticket||(selected.startsWith('next:')?draft?.ticket||'':undefined)};
   }
   return draft||e?.data||{...empty(),hardnessScale:'HB'};
 }
-function detail(){
-const e=record(selected),d=operationData(e);
+function detail(useDraft=true){
+const e=record(selected),d=operationData(e,useDraft),control=d.workKind==='hardness_control';
 const root=d.cycleOf&&record(d.cycleOf);
 const group=journalOrders().find(g=>g.events.some(x=>x.record===(e||root)?.record)||selected==='charge:'+g.key);
 const closed=group?.closed;
@@ -10815,15 +10859,17 @@ const totalField=!d.cycleOf||inheritedTotal
   :'';
 const quantityHint=root?'<p class="hint">В садке '+esc(root.data.qty??'—')+' шт.</p>':
   group?.total!=null?'<p class="hint">Распределено по садкам '+esc([...group.charges.values()].reduce((n,c)=>n+(c[0].data.qty||0),0))+' / '+esc(group.total)+' шт.</p>':'';
-formTimes={start:d.start||'',end:d.end||''};const v={...d,start:d.start?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.start||'')?local(d.start):d.start,end:d.end?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.end||'')?local(d.end):d.end};return `<div class="backbar"><button id="back">‹ Работы</button><span class="hint">${e?esc(e.data.date):d.cycleOf?'Следующий цикл · '+esc(d.ticket||d.order):'Новая операция'}</span></div>${recovery()}${conflictComparison(e)}${dispatchControl(e)}${closed?'<p class="hint">Наряд закрыт. Чтобы исправить запись, сначала открой наряд в списке.</p>':''}${e?'<p class="hint">'+esc(productName(v)||'')+'</p>':''}${cycleList(e||record(d.cycleOf))}<h2>Операция</h2><div class="action-grid">${writer&&e&&!closed?'<button type="button" id="nextCycle" '+(allowed()?'':'disabled')+'>+ Следующий цикл по наряду</button>':''}</div><form id="form" novalidate><div class="card">${field('date','Дата',v.date,'date')}${cycleFields(v,e,closed)}${totalField}${quantityHint}${field('qty',v.cycleOf?'Количество в цикле, шт.':'Количество в садке, шт.',v.qty,'number')}${steelField(v.steel||inheritedSteel||'')}${selectField('mode','Режим',[['','Выбери'],...modes.map(x=>[x,x])],v.mode)}
-${mediumField(v.medium||'')}${selectField('furnace','Печь №',[['','Печь не указана'],...Object.entries(furnaces)],v.furnace)}
-<p id="recommendedMedium" class="hint" aria-live="polite"></p>${field('actualMedium','Фактическая среда (если изменена)',v.actualMedium||'')}<button class="regime" type="button" aria-label="Открыть каталог режимов">Каталог режимов</button>${referenceFields(v)}${field('initial','Твёрдость начальная',v.initial)}</div><div class="card">${field('start','Начало',v.start,'datetime-local')}${field('end','Окончание',v.end,'datetime-local')}${writer?'<div class="action-grid"><button class="now" type="button" data-now="start">Начало — сейчас</button><button class="now" type="button" data-now="end">Окончание — сейчас</button></div>':''}${field('final','Твёрдость конечная',v.final)}
+formTimes={start:d.start||'',end:d.end||''};const v={...d,start:d.start?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.start||'')?local(d.start):d.start,end:d.end?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.end||'')?local(d.end):d.end};return `<div class="backbar"><button id="back">‹ Работы</button><span class="hint">${e?esc(e.data.date):d.cycleOf?'Следующий цикл · '+esc(d.ticket||d.order):'Новая операция'}</span></div>${recovery()}${conflictComparison(e)}${dispatchControl(e)}${closed?'<p class="hint">Наряд закрыт. Чтобы исправить запись, сначала открой наряд в списке.</p>':''}${e?'<p class="hint">'+esc(productName(v)||'')+'</p>':''}${cycleList(e||record(d.cycleOf))}<h2>Операция</h2><div class="action-grid">${writer&&e&&!closed&&!control?'<button type="button" id="nextCycle" '+(allowed()?'':'disabled')+'>+ Следующий цикл по наряду</button>':''}</div><form id="form" novalidate><div class="card">${workKindField(d,e,closed)}${field('date','Дата',v.date,'date')}${cycleFields(v,e,closed)}${totalField}${quantityHint}${field('qty',control?'Количество без Т/О, шт.':v.cycleOf?'Количество в цикле, шт.':'Количество в садке, шт.',v.qty,'number')}${steelField(v.steel||inheritedSteel||'')}${control?selectField('hardnessScale','Шкала твёрдости',['','HB','HBW','HRC','HRB','HRA','HV'].map(x=>[x,x||'Не указана']),v.hardnessScale??''):
+selectField('mode','Режим',[['','Выбери'],...modes.map(x=>[x,x])],v.mode)+mediumField(v.medium||'')+selectField('furnace','Печь №',[['','Печь не указана'],...Object.entries(furnaces)],v.furnace)+
+'<p id="recommendedMedium" class="hint" aria-live="polite"></p>'+field('actualMedium','Фактическая среда (если изменена)',v.actualMedium||'')+'<button class="regime" type="button" aria-label="Открыть каталог режимов">Каталог режимов</button>'+referenceFields(v)}${field('initial','Твёрдость начальная',v.initial)}</div><div class="card">
+${control?'<h2>Контроль без Т/О</h2><p class="hint">Количество — изделия, прошедшие без нагрева, а не число замеренных образцов. Соответствие оценивается человеком.</p>':field('start','Начало',v.start,'datetime-local')}
+${field('end',control?'Дата и время контроля':'Окончание',v.end,'datetime-local')}${writer?'<div class="action-grid">'+(control?'':'<button class="now" type="button" data-now="start">Начало — сейчас</button>')+'<button class="now" type="button" data-now="end">'+(control?'Контроль — сейчас':'Окончание — сейчас')+'</button></div>':''}${field('final',control?'Фактическая твёрдость':'Твёрдость конечная',v.final)}
 </div><div class="card"><h2>Оценка соответствия</h2>
 ${assessmentField(v.conformity)}
-<button type="button" id="viewChart">Просмотр терморежима</button><div id="temperatureChart"></div>
-${boot.heatInstructionUrl?'<a href="'+esc(boot.heatInstructionUrl)+'">Технологическая инструкция</a>':'<p class="hint">Ссылка на действующую ТИ пока не настроена</p>'}
-</div><div class="error" id="error" role="alert" tabindex="-1">${esc(formError)}</div>${writer&&!closed?`<button class="primary" id="save" ${allowed()?'':'disabled'}>Сохранить</button>`:''}<p class="hint">Очередь можно заполнить заранее: неизвестное оставь пустым. Например, твёрдость: 35 HRC. «Сейчас» подставляет время — запись появится после сохранения.</p></form>${deletionAllowed&&e&&!closed?'<button type="button" id="voidOperation" '+(pending||busy?'disabled':'')+'>Удалить запись</button>':''}${me.role==='senior'&&e&&!closed&&stateOf(e.data)==='done'?`<button class="primary reviewbutton" id="review" ${allowed()&&!reviewed(e)&&!dirty?'':'disabled'}>${reviewed(e)?'Запись проверена ✓':'Проверить запись'}</button><p class="hint">Проверка записи старшим не разрешает выпуск продукции.</p>`:''}${e?`<details><summary>История записи · ${entries().filter(x=>x.record===selected).length}</summary><div class="history">${auditHTML(entries().filter(x=>x.record===selected))}</div></details>`:''}`}
-function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0327';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
+</div>${control?'':'<section class="card thermal-view" aria-label="Терморежим"><button type="button" id="viewChart">Просмотр терморежима</button><div id="temperatureChart" role="status" aria-live="polite"></div></section>'}<div class="card instruction-note"><h3>Технологическая инструкция</h3>
+${boot.heatInstructionUrl?'<a href="'+esc(boot.heatInstructionUrl)+'">Открыть действующую ТИ</a>':'<p class="hint">Ссылка на действующую ТИ пока не настроена</p>'}
+</div><div class="error" id="error" role="alert" tabindex="-1">${esc(formError)}</div>${writer&&!closed?`<button class="primary" id="save" ${allowed()?'':'disabled'}>Сохранить</button><button type="button" id="discardEdits" hidden>Отменить изменения</button>`:''}<p class="hint">Очередь можно заполнить заранее: неизвестное оставь пустым. Например, твёрдость: 35 HRC. «Сейчас» подставляет время — запись появится после сохранения.</p></form>${deletionAllowed&&e&&!closed?'<button type="button" id="voidOperation" '+(pending||busy?'disabled':'')+'>Удалить запись</button>':''}${me.role==='senior'&&e&&!closed&&stateOf(e.data)==='done'?`<button class="primary reviewbutton" id="review" ${allowed()&&!reviewed(e)&&!dirty?'':'disabled'}>${reviewed(e)?'Запись проверена ✓':'Проверить запись'}</button><p class="hint">Проверка записи старшим не разрешает выпуск продукции.</p>`:''}${e?`<details><summary>История записи · ${entries().filter(x=>x.record===selected).length}</summary><div class="history">${auditHTML(entries().filter(x=>x.record===selected))}</div></details>`:''}`}
+function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0330';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();if(isDetail&&!showFurnaces){$('#main').innerHTML=detail(false);formBaseline=formSignature(formData($('#form'),formTimes,false));}$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();if(isDetail&&!showFurnaces&&writer)saveDraft();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
 if($('#globalJournalHistory'))$('#globalJournalHistory').onclick=openJournalHistory;
 if($('#openJournalFilter'))$('#openJournalFilter').onclick=openJournalFilter;
 if($('#clearJournalFilter'))$('#clearJournalFilter').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';render()};
@@ -10833,6 +10879,14 @@ for(const [id,assign] of [['orderBy',v=>orderBy=v],['period',v=>period=v],['date
   if(field)field.onchange=()=>{assign(field.value);render()};
 }
 if($('#viewChart'))$('#viewChart').onclick=viewChart;
+if($('#discardEdits'))$('#discardEdits').onclick=()=>{if(pending||busy)return;clearDraft();dirty=false;formError='';render()};
+if($('#f-workKind'))$('#f-workKind').onchange=ev=>{
+ if(!allowed())return;
+ const d=formData();
+ if(ev.target.value==='hardness_control')Object.assign(d,{workKind:'hardness_control',start:'',end:'',final:'',furnace:'',mode:'',medium:'',actualMedium:'',repeat:false,cycleOf:'',conformity:''});
+ else d.workKind='heat';
+ write(draftKey(),d);formError='';render();
+};
 if($('#toggleOrders'))$('#toggleOrders').onclick=()=>{
   flatJournal=!flatJournal;
   render();
@@ -10900,7 +10954,11 @@ async function save(ev){ev.preventDefault();formError='';notice='';if(!allowed()
    d.orderTotal=d.orderTotal.trim()===''?null:Number(d.orderTotal);
    if(d.orderTotal!==null&&(!Number.isInteger(d.orderTotal)||d.orderTotal<1||d.orderTotal>1000000000))throw Error('Всего по наряду: укажи целое положительное число');
  }
- d.medium=d.medium||'';d.qty=d.qty.trim()===''?null:Number(d.qty);if(d.qty!==null&&(!Number.isInteger(d.qty)||d.qty<0||d.qty>1000000000))throw Error('Количество, если указано, — целое число от 0 до 1000000000.');for(const k of ['start','end'])if(d[k]){const t=new Date(d[k]);if(Number.isNaN(t.getTime())||t>new Date)throw Error('Проверь дату и время: будущий факт сохранить нельзя.');d[k]=t.toISOString()}if(d.end&&!d.start)throw Error('Укажи начало обработки.');if(d.end&&new Date(d.end)<new Date(d.start))throw Error('Окончание раньше начала.');d.steel=d.steel.trim();d.final=d.final.trim();if(!!d.end!==!!d.final)throw Error('Для завершения укажи окончание и конечную твёрдость.');await append({id:uuid(),record:record(selected)?selected:uuid(),data:d})}catch(e){error(e.message)}}
+ if(d.workKind==='hardness_control'){
+  Object.assign(d,{start:'',furnace:'',mode:'',medium:'',actualMedium:'',repeat:false,cycleOf:''});
+  if(!d.end||!d.final.trim()||!d.hardnessScale||!d.qrHardness?.trim()||d.conformity!=='yes'||!(Number(d.qty)>0))throw Error('Для контроля без Т/О укажи время, твёрдость, шкалу, требование, количество и положительную оценку');
+ }
+ d.medium=d.medium||'';d.qty=d.qty.trim()===''?null:Number(d.qty);if(d.qty!==null&&(!Number.isInteger(d.qty)||d.qty<0||d.qty>1000000000))throw Error('Количество, если указано, — целое число от 0 до 1000000000.');for(const k of ['start','end'])if(d[k]){const t=new Date(d[k]);if(Number.isNaN(t.getTime())||t>new Date)throw Error('Проверь дату и время: будущий факт сохранить нельзя.');d[k]=t.toISOString()}if(d.workKind!=='hardness_control'&&d.end&&!d.start)throw Error('Укажи начало обработки.');if(d.workKind!=='hardness_control'&&d.end&&new Date(d.end)<new Date(d.start))throw Error('Окончание раньше начала.');d.steel=d.steel.trim();d.final=d.final.trim();if(!!d.end!==!!d.final)throw Error('Для завершения укажи окончание и конечную твёрдость.');await append({id:uuid(),record:record(selected)?selected:uuid(),data:d})}catch(e){error(e.message)}}
 $('#screenBack').onclick=()=>{if(pending||busy){toast('Дождись подтверждения записи');return}if(showFurnaces){showFurnaces=false;render();return}if(selected!==null){$('#back')?.click();return}let internal=false;try{internal=new URL(document.referrer).origin===location.origin}catch{}if(internal&&history.length>1)history.back();else location.href=demo?'./eye.html':'/eye'};
 $('#furnaceView').onclick=()=>{showFurnaces=true;render();updateTemperatures()};
 $('#add').onclick=()=>{if(dirty)saveDraft();nextCycle=null;logCycleOpen('');formError='';selected='new';dirty=!!read(draftKey());render();$('#f-ticket')?.focus()};$('#main').onclick=e=>{
@@ -10926,7 +10984,7 @@ $('#add').onclick=()=>{if(dirty)saveDraft();nextCycle=null;logCycleOpen('');form
   const furnace=e.target.closest('[data-furnace]');if(furnace){openFurnaceHistory(furnace.dataset.furnace);return}if(e.target.closest('.regime')){saveDraft();window.open((demo?'./heat.html':'/heat')+'?steel='+encodeURIComponent($('#f-steel').value),'_blank','noopener');return}const steel=e.target.closest('[data-steel]');if(steel){selectSteel(steel.dataset.steel);return}const row=e.target.closest('[data-record]');if(row){if(pending||busy)return;if(dirty)saveDraft();showFurnaces=false;nextCycle=null;formError='';selected=row.dataset.record;comparison=read(key+'.conflict.'+selected);dirty=!!read(draftKey());render();return}const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;render()}const n=e.target.closest('[data-now]');if(n){const name=n.dataset.now;formTimes[name]=now();$('#f-'+name).value=local(formTimes[name]);saveDraft();if($('#review'))$('#review').disabled=true}};
 const links=document.createElement('div');links.className='utility';links.innerHTML=(['admin','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./heat.html':'/heat')+'">'+(['admin','senior'].includes(me.role)?'Корректировка базы терморежимов':'База терморежимов')+'</a>':'')+'<a href="'+(demo?'./eye.html':'/eye')+'">Суперглаз</a>'+(['admin','dispatcher','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./dispatch.html':'/dispatch')+'">Заказы-наряды</a>':'')+((demo||me.role==='admin')?'<a href="'+(demo?'./admin.html':'/admin')+'">Администрирование</a>':'');document.querySelector('.bottom').prepend(links);
 const productionPaths={technologist:'technology',worker:'worker',saw:'saw',hr:'hr',qc:'qc',master:'master',qc_chief:'quality',production_chief:'production'};if(productionPaths[me.role])links.insertAdjacentHTML('afterbegin','<a href="'+(demo?'./'+productionPaths[me.role]+'.html':'/'+productionPaths[me.role])+'">Моё рабочее место</a>');
-$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0325'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
+$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
 window.addEventListener('beforeunload',e=>{if(pending||dirty){e.preventDefault();e.returnValue=''}});render();if(!demo)setInterval(async()=>{if(pending||busy||selected!==null||document.hidden)return;if(showFurnaces)updateTemperatures();try{const r=await fetch('/api/state',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.error);if(selected!==null||pending||busy||j.revision<current.revision)return;const changed=j.revision!==current.revision;accept(j);if(changed)render()}catch(e){status('Связь с сервером не подтверждена: '+e.message)}},5000);
 })();
 </script></body></html>
