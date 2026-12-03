@@ -10268,8 +10268,8 @@ const displayName=currentName();
 const temperatureLabels=new Map(), missingTimers=new Map();
 let showFurnaces=false, orderBy='chronology', period='month', dateFrom='', dateTo='';
 let nextCycle=null, comparison=null, orderSearch='', ticketScan=false, flatJournal=false;
-let journalFilters={actor:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};
-const historyAllowed=['senior','dispatcher','supervisor','admin'].includes(me.role);
+let journalFilters={actor:'',furnace:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};
+const historyAllowed=true;
 const deletionAllowed=['senior','dispatcher','admin'].includes(me.role);
 const openOrders=new Set(), openCharges=new Set();
 let current=copy(boot),selected=null,filter='all',busy=false,pending=null,conflict=false,dirty=false,notice="",formError="",formTimes={start:"",end:""};
@@ -10295,13 +10295,14 @@ function status(s){if(s!==undefined)notice=s;const message=notice||(pending?'З�
 function download(name,data){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function accept(j){if(j.database!==boot.database)throw Error('База заменена. Перезагрузите страницу и войдите заново.');current={...j,user:me}}
 function error(s){formError=s;const e=$('#error');if(e){e.textContent=s;e.focus()}else status(s)}
-async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
+async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
 let formBaseline=null;
 const draftKey=()=>key+'.draft.'+(selected||'new');function clearDraft(){localStorage.removeItem(draftKey())}function formData(f=$('#form'),times=formTimes,useDraft=true){
  if(!f)return null;
  const data={conformity:'',...Object.fromEntries(new FormData(f))},prior=record(selected)?.data;
  const source=prior||(useDraft?read(draftKey()):null)||nextCycle;
  data.workKind=data.workKind||source?.workKind||'heat';
+ data.operationNo=Number(data.operationNo||source?.operationNo||(prior?.cycleOf?operationNumber(record(prior.cycleOf)):1)||1);
  if(data.ticket!==undefined){data.repeat=!!f.elements.repeat?.checked;data.order=data.customerOrder??source?.order??'';delete data.customerOrder;data.name=source?.name||'';data.cycleOf=prior?.cycleOf||(selected?.startsWith('next:')?selected.slice(5):'');}
  return {...data,...times};
 }
@@ -10324,6 +10325,19 @@ function saveDraft(){
  if(dirty)write(draftKey(),d);else clearDraft();
  const cancel=$('#discardEdits');if(cancel)cancel.hidden=!dirty;
  const review=$('#review');if(review)review.disabled=!allowed()||reviewed(record(selected))||dirty;
+}
+async function leaveCard(){
+ if(pending||busy){toast('Дождись подтверждения отправленной записи');return}
+ saveDraft();
+ if(dirty){
+  const dialog=document.createElement('dialog');dialog.id='leaveCardDialog';
+  dialog.innerHTML='<h2>Выйти без сохранения?</h2><p>Введённые изменения этой карточки будут удалены. Сохранённая запись и её история останутся.</p><div class="action-grid"><button type="button" data-stay>Продолжить ввод</button><button type="button" data-discard>Выйти без сохранения</button></div>';
+  document.body.append(dialog);
+  const discard=await new Promise(resolve=>{let accepted=false;dialog.onclose=()=>{dialog.remove();resolve(accepted)};dialog.querySelector('[data-stay]').onclick=()=>dialog.close();dialog.querySelector('[data-discard]').onclick=()=>{accepted=true;dialog.close()};dialog.showModal()});
+  if(!discard)return;
+  clearDraft();
+ }
+ selected=null;nextCycle=null;dirty=false;formError='';formBaseline=null;render();
 }
 function conflictComparison(e){
   if(!e||comparison?.record!==e.record)return '';
@@ -10423,13 +10437,14 @@ function openJournalFilter(){
   dialog.innerHTML='<form><div class="dialog-heading"><h2>Фильтр</h2><button type="button" data-close>Закрыть</button></div><label>Дата <select name="period" id="period">'+[['month','Месяц'],['week','Неделя'],['all','Весь период'],['range','Выбрать даты']].map(([key,label])=>'<option value="'+key+'" '+(period===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
     '<div data-dates '+(period==='range'?'':'hidden')+'><label>С <input type="date" name="dateFrom" value="'+esc(dateFrom)+'"></label><label>По <input type="date" name="dateTo" value="'+esc(dateTo)+'"></label></div>'+
     '<label>№ Заказа <input name="order" value="'+esc(orderSearch)+'" placeholder="Заказ или наряд"></label><label>Фамилия <select name="actor"><option value="">Все</option>'+people.map(([id,label])=>'<option value="'+esc(id)+'" '+(id===journalFilters.actor?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
+    '<label>Печь <select name="furnace"><option value="">Все печи</option>'+Object.entries(furnaces).map(([id,label])=>'<option value="'+id+'" '+(journalFilters.furnace===id?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
     [['repeat','Повторно'],['reviewed','Подтв. Ст. термистом'],['unreviewed','Не подтв. Ст. термистом'],['unaccounted','Не учт. Диспетчером']].map(([name,label])=>'<label class="check"><input type="checkbox" name="'+name+'" '+(journalFilters[name]?'checked':'')+'> '+label+'</label>').join('')+
     '<p class="error" role="alert"></p><div class="action-grid"><button type="button" data-reset>Сбросить</button><button type="submit">Применить</button></div></form>';
   document.body.append(dialog);const form=dialog.querySelector('form');
   form.elements.period.onchange=()=>dialog.querySelector('[data-dates]').hidden=form.elements.period.value!=='range';
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-  dialog.querySelector('[data-reset]').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';dialog.close();render()};
-  form.onsubmit=ev=>{ev.preventDefault();const fields=Object.fromEntries(new FormData(form));if(fields.period==='range'&&fields.dateFrom&&fields.dateTo&&fields.dateFrom>fields.dateTo){dialog.querySelector('.error').textContent='Начальная дата позже конечной';return}period=fields.period;dateFrom=fields.dateFrom;dateTo=fields.dateTo;orderSearch=fields.order.trim();ticketScan=false;filter='all';journalFilters={actor:fields.actor,repeat:!!fields.repeat,reviewed:!!fields.reviewed,unreviewed:!!fields.unreviewed,unaccounted:!!fields.unaccounted};dialog.close();render()};
+  dialog.querySelector('[data-reset]').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',furnace:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';dialog.close();render()};
+  form.onsubmit=ev=>{ev.preventDefault();const fields=Object.fromEntries(new FormData(form));if(fields.period==='range'&&fields.dateFrom&&fields.dateTo&&fields.dateFrom>fields.dateTo){dialog.querySelector('.error').textContent='Начальная дата позже конечной';return}period=fields.period;dateFrom=fields.dateFrom;dateTo=fields.dateTo;orderSearch=fields.order.trim();ticketScan=false;filter='all';journalFilters={actor:fields.actor,furnace:fields.furnace,repeat:!!fields.repeat,reviewed:!!fields.reviewed,unreviewed:!!fields.unreviewed,unaccounted:!!fields.unaccounted};dialog.close();render()};
   dialog.onclose=()=>dialog.remove();dialog.showModal();
 }
 function productName(d){
@@ -10448,8 +10463,8 @@ function orderKey(event, byRecord){
   const data=(byRecord.get(event.data.cycleOf)||event).data;
   return data.ticket?'ticket:'+data.ticket:data.order.trim()?'order:'+data.order.trim().replace(/\s+/g,' ').toUpperCase():'record:'+event.record;
 }
-function journalOrders(){
-  const latest=records(),byRecord=new Map(latest.map(e=>[e.record,e])),groups=new Map(),started=new Map(),decisions=new Map();
+function journalOrders(source=records()){
+  const latest=source,byRecord=new Map(latest.map(e=>[e.record,e])),groups=new Map(),started=new Map(),decisions=new Map();
   for(const event of entries()){
     if(event.data&&!started.has(event.record))started.set(event.record,started.size);
     if(event.orderDecision)decisions.set(event.record,event);
@@ -10466,6 +10481,38 @@ function journalOrders(){
   }
   return [...groups.values()];
 }
+function operationNumber(event){return event?.data.operationNo||(event?.data.cycleOf?record(event.data.cycleOf)?.data.operationNo:1)||1}
+function operationStages(group){
+ const stages=new Map();
+ for(const [root,cycles] of group.charges){if(cycles[0].data.workKind==='hardness_control')continue;const n=operationNumber(cycles[0]);if(!stages.has(n))stages.set(n,[]);stages.get(n).push([root,cycles])}
+ return new Map([...stages].sort(([a],[b])=>a-b));
+}
+function operationTitle(group,number){const stages=operationStages(group),names=[...new Set((stages.get(number)||[]).map(([,cycles])=>cycles[0].data.mode).filter(Boolean))];return 'Операция '+number+(names.length===1?' · '+names[0]:'')}
+function currentCharges(group){const stages=operationStages(group),last=Math.max(1,...stages.keys());return [...group.charges].filter(([,cycles])=>cycles[0].data.workKind==='hardness_control'||operationNumber(cycles[0])===last)}
+function primaryCharges(group){return [...group.charges].filter(([,cycles])=>cycles[0].data.workKind==='hardness_control'||operationNumber(cycles[0])===1)}
+function validateOperationPlan(data){
+ const projected=records().filter(e=>e.record!==selected);
+ projected.push({record:record(selected)?selected:'candidate-'+uuid(),id:'candidate',actor:me.login,recordedAt:now(),data});
+ const group=journalOrders(projected).find(g=>g.events.some(e=>e.data===data));
+ if(!group)return;
+ const stages=operationStages(group),primary=primaryCharges(group).reduce((sum,[,c])=>sum+(c[0].data.qty||0),0);
+ if(group.total!=null&&primary>group.total)throw Error('Сумма садок первой операции и изделий без Т/О превышает количество по наряду');
+ for(const [number,charges] of stages){
+  if(number===1)continue;
+  const previous=stages.get(number-1);if(!previous)throw Error('Нет предыдущей операции Т/О');
+  const capacity=previous.reduce((sum,[,c])=>sum+(c[0].data.qty||0),0);
+  const planned=charges.reduce((sum,[,c])=>sum+(c[0].data.qty||0),0);
+  const completed=previous.reduce((sum,[,c])=>sum+(stateOf(c.at(-1).data)==='done'?(c.at(-1).data.qty||0):0),0);
+  const started=charges.reduce((sum,[,c])=>sum+(c.some(e=>e.data.start)?(c[0].data.qty||0):0),0);
+  if(new Set(charges.map(([,c])=>c[0].data.mode)).size!==1)throw Error('У садок одной последующей операции должны совпадать режимы');
+  if(planned>capacity)throw Error('Сумма садок последующей операции превышает количество предыдущей операции');
+  if(started>completed)throw Error('Для начала недостаточно завершённых изделий предыдущей операции');
+  const flow=previous.filter(([,c])=>stateOf(c.at(-1).data)==='done').map(([,c])=>[Date.parse(c.at(-1).data.end),0,c.at(-1).data.qty||0]);
+  for(const [,cycles] of charges){const times=cycles.map(e=>Date.parse(e.data.start)).filter(Number.isFinite);if(times.length)flow.push([Math.min(...times),1,-(cycles[0].data.qty||0)])}
+  let available=0;for(const [, ,quantity] of flow.sort((a,b)=>a[0]-b[0]||a[1]-b[1])){available+=quantity;if(available<0)throw Error('На время начала недостаточно завершённых изделий предыдущей операции')}
+
+ }
+}
 function shortOrder(value){const text=String(value||'').trim(),match=text.match(/(?:^|\s)[З3Z]\s*[-–—]\s*(\d{1,4})(?!\d)/i)||text.match(/^(\d{1,4})(?!\d)/);return match?match[1].padStart(4,'0'):'—'}
 function list(){
   const groups=journalOrders();
@@ -10476,14 +10523,14 @@ function list(){
     return (!lower||date>=lower)&&(!upper||date<=upper);
   };
   const needsReview=e=>stateOf(e.data)==='done'&&!reviewed(e);
-  const matches=e=>inPeriod(e)&&(filter!=='review'||needsReview(e))&&(!journalFilters.actor||e.actor===journalFilters.actor)&&(!journalFilters.repeat||e.data.repeat)&&(!journalFilters.reviewed||reviewed(e))&&(!journalFilters.unreviewed||!reviewed(e))&&(!journalFilters.unaccounted||!accounted(e));
+  const matches=e=>inPeriod(e)&&(!journalFilters.furnace||e.data.furnace===journalFilters.furnace)&&(filter!=='review'||needsReview(e))&&(!journalFilters.actor||e.actor===journalFilters.actor)&&(!journalFilters.repeat||e.data.repeat)&&(!journalFilters.reviewed||reviewed(e))&&(!journalFilters.unreviewed||!reviewed(e))&&(!journalFilters.unaccounted||!accounted(e));
   const ticket=e=>e.data.ticket||e.data.order||'—';
   const when=e=>e.data.start||(e.data.workKind==='hardness_control'?e.data.end:'')||e.data.date||e.recordedAt;
   const sortValue=e=>orderBy==='order'?shortOrder(e.data.order):orderBy==='ticket'?ticket(e):orderBy==='actor'?actorName(e):orderBy==='steel'?e.data.steel:orderBy==='repeat'?Number(e.data.repeat===true):'';
   const compare=(a,b)=>String(sortValue(a)).localeCompare(String(sortValue(b)),'ru',{numeric:true})*(orderBy==='repeat'?-1:1)
     ||when(b).localeCompare(when(a))||b.recordedAt.localeCompare(a.recordedAt);
   const search=orderSearch.trim().toUpperCase();
-  const candidates=g=>flatJournal?g.events:[...g.charges.values()].map(cycles=>cycles.at(-1));
+  const candidates=g=>flatJournal||journalFilters.furnace?g.events:[...g.charges.values()].map(cycles=>cycles.at(-1));
   const visible=groups.filter(g=>candidates(g).some(matches)&&(!search||(ticketScan?g.key==='ticket:'+search:g.events.some(e=>[e.data.order,e.data.ticket,boot.orderNumbers?.[e.data.ticket]].some(n=>n?.toUpperCase().includes(search))))));
   const representative=g=>candidates(g).filter(matches).sort(compare)[0];
   visible.sort((a,b)=>compare(representative(a),representative(b)));
@@ -10491,7 +10538,7 @@ function list(){
   const filterCount=Number(period!=='all')+Number(!!search)+Object.values(journalFilters).filter(Boolean).length;
   const controls='<div class="journal-tools">'+dropdown('orderBy','Упорядочить',[['chronology','Хронология'],['actor','Фамилия'],['steel','Сталь'],['repeat','Повторно'],['ticket','По наряд-заданию'],['order','По заказу']],orderBy)+(['dispatcher','senior','supervisor','admin'].includes(me.role)?'<a class="report-link" id="thermistReport" href="'+(demo?'thermist-report.html':'/thermist-report')+'" target="_blank" rel="noopener">Отчёт термиста</a>':'')+'<button type="button" id="openJournalFilter">Фильтр'+(filterCount?' · '+filterCount:'')+'</button></div>'+
     '<div class="action-grid"><button id="toggleOrders" type="button" aria-pressed="'+flatJournal+'">'+(flatJournal?'Свернуть':'Развернуть')+'</button><button id="scanJournal" type="button">Сканировать QR</button></div>'+
-    (filterCount?'<p class="hint">'+esc([period==='all'?'Весь период':period==='range'?shortDate(dateFrom)+' — '+shortDate(dateTo):period==='week'?'Неделя':'Месяц',search?'№ '+orderSearch:'',journalFilters.actor?'Фамилия: '+(records().find(e=>e.actor===journalFilters.actor)?actorName(records().find(e=>e.actor===journalFilters.actor)):journalFilters.actor):'',journalFilters.repeat?'Повторно':'',journalFilters.reviewed?'Подтв. Ст. термистом':'',journalFilters.unreviewed?'Не подтв. Ст. термистом':'',journalFilters.unaccounted?'Не учт. Диспетчером':''].filter(Boolean).join(' · '))+' <button id="clearJournalFilter" type="button">Сбросить фильтр</button></p>':'');
+    (filterCount?'<p class="hint">'+esc([period==='all'?'Весь период':period==='range'?shortDate(dateFrom)+' — '+shortDate(dateTo):period==='week'?'Неделя':'Месяц',search?'№ '+orderSearch:'',journalFilters.actor?'Фамилия: '+(records().find(e=>e.actor===journalFilters.actor)?actorName(records().find(e=>e.actor===journalFilters.actor)):journalFilters.actor):'',journalFilters.furnace?'Печь: '+furnaces[journalFilters.furnace]:'',journalFilters.repeat?'Повторно':'',journalFilters.reviewed?'Подтв. Ст. термистом':'',journalFilters.unreviewed?'Не подтв. Ст. термистом':'',journalFilters.unaccounted?'Не учт. Диспетчером':''].filter(Boolean).join(' · '))+' <button id="clearJournalFilter" type="button">Сбросить фильтр</button></p>':'');
   const reviews=me.role==='senior'?'<div class="segment"><button data-filter="all" class="'+(filter==='all'?'active':'')+'">Все работы</button><button data-filter="review" class="'+(filter==='review'?'active':'')+'">Проверить · '+groups.flatMap(g=>[...g.charges.values()].map(cycles=>cycles.at(-1))).filter(needsReview).length+'</button></div>':'';
   const cells=(value,length,cls='',checked=false,dispatched=false)=>'<span class="'+cls+'" title="'+esc(value)+'">'+esc(String(value).slice(0,length))+(checked?'<span class="reviewmark" title="Проверено Старшим термистом"> ✓</span>':'')+(dispatched?'<span class="dispatchmark" title="Учтено Диспетчером в Цех_сводная">✓</span>':'')+'</span>';
   const tableHead=cls=>'<div class="tablehead '+cls+'"><span>Наряд</span>'+(flatJournal?'<span>Заказ</span>':'')+'<span>Фамилия</span><span>Изделие</span><span>Сталь</span><span>Шт.</span><span>Статус</span><span></span></div>';
@@ -10509,38 +10556,41 @@ function list(){
   }
   const header=tableHead('charge-tablehead');
   const rows=visible.map(g=>{
-    const charges=[...g.charges.entries()],opened=openOrders.has(g.key);
+    const charges=[...g.charges.entries()],counted=currentCharges(g),stages=operationStages(g),lastOperation=Math.max(1,...stages.keys()),opened=openOrders.has(g.key);
     const starts=g.events.map(e=>e.data.start).filter(Boolean).sort((a,b)=>Date.parse(a)-Date.parse(b));
     const ends=g.events.map(e=>e.data.end).filter(Boolean).sort((a,b)=>Date.parse(a)-Date.parse(b));
     const approved=e=>reviewed(e)&&e.data.conformity==='yes'?(e.data.qty||0):0;
-    const confirmed=charges.reduce((n,[,cycles])=>n+approved(cycles.at(-1)),0);
+    const confirmed=counted.reduce((n,[,cycles])=>n+approved(cycles.at(-1)),0);
     // The visible quantity tracks completed processing; closing still requires reviewed conformity.
     const processed=e=>stateOf(e.data)==='done'?(e.data.qty??null):0;
     const sumKnown=values=>values.every(n=>n!==null)?values.reduce((sum,n)=>sum+n,0):null;
-    const completed=sumKnown(charges.map(([,cycles])=>processed(cycles.at(-1))));
-    const allocated=sumKnown(charges.map(([,cycles])=>cycles[0].data.qty??null));
+    const completed=sumKnown(counted.map(([,cycles])=>processed(cycles.at(-1))));
+    const allocated=sumKnown(primaryCharges(g).map(([,cycles])=>cycles[0].data.qty??null));
     const total=g.total??allocated;
     const count=(done,plan)=>(done??'—')+'/'+(plan??'—');
-    const countTitle='Обработано: '+(completed??'нет данных')+'; '+
+    const countTitle=(lastOperation>1?operationTitle(g,lastOperation)+'; ':'')+'Обработано: '+(completed??'нет данных')+'; '+
       (g.total!=null?'всего по наряду: ':'записано по садкам: ')+(total??'нет данных');
-    const first=g.events[0], canClose=g.total!==null&&confirmed===g.total&&charges.every(([,cycles])=>approved(cycles.at(-1))===cycles[0].data.qty&&approved(cycles.at(-1))>0);
+    const first=g.events[0], canClose=g.total!==null&&confirmed===g.total&&counted.every(([,cycles])=>approved(cycles.at(-1))===cycles[0].data.qty&&approved(cycles.at(-1))>0);
     const summary='<button class="order-summary" aria-expanded="'+opened+'" data-order-toggle="'+esc(g.key)+'"><span>'+(opened?'▾':'▸')+'</span>'+cells(g.events.find(e=>e.data.ticket)?.data.ticket||ticket(first),100)+cells(productName(first.data)||'—',100)+cells(shortDate(starts[0]),100)+cells(shortDate(ends.at(-1)),100)+'<span class="'+(g.closed?'order-closed':'order-open')+'" title="'+esc(countTitle)+'">'+count(completed,total)+'</span>'+'</button>';
-    const visibleCharges=charges.map(([root,cycles],i)=>({root,cycles,i,latest:cycles.at(-1)}))
-      .filter(c=>matches(c.latest));
+    const visibleCharges=charges.map(([root,cycles],i)=>({root,cycles,i,latest:journalFilters.furnace?cycles.filter(matches).at(-1):cycles.at(-1)}))
+      .filter(c=>c.latest&&matches(c.latest));
     const details=visibleCharges.map(({root,cycles,i,latest})=>{
       if(filter==='review'&&!matches(latest))latest=cycles.filter(matches).at(-1);
       const expanded=openCharges.has(root)||filter==='review';
       const denominator=cycles[0].data.qty??null;
-      const label=latest.data.workKind==='hardness_control'?'Без Т/О':'Садка '+charges.slice(0,i+1).filter(([,c])=>c[0].data.workKind!=='hardness_control').length;
+      const number=operationNumber(cycles[0]);
+      const label=latest.data.workKind==='hardness_control'?'Без Т/О':(number>1?'Оп.'+number+' · ':'')+'Садка '+charges.slice(0,i+1).filter(([,c])=>c[0].data.workKind!=='hardness_control'&&operationNumber(c[0])===number).length;
       return '<div class="charge-line"><button type="button" aria-label="Циклы '+label+'" aria-expanded="'+expanded+'" data-charge-toggle="'+esc(root)+'">'+(expanded?'▾':'▸')+'</button>'+
         row(latest,count(processed(latest),denominator),label)+'</div>'+
-        (expanded?'<div class="charge-history">'+cycles.filter(e=>e.record!==latest.record).map(e=>row(e,count(processed(e),denominator),'')).join('')+'</div>':'');
+        (expanded?'<div class="charge-history">'+cycles.filter(e=>e.record!==latest.record&&(!journalFilters.furnace||matches(e))).map(e=>row(e,count(processed(e),denominator),'')).join('')+'</div>':'');
     }).join('');
-    const base=first;
+    const base=stages.get(lastOperation)?.[0]?.[1]?.[0]||first;
+    const stageInfo=lastOperation>1?'<div class="hint">'+[...stages].map(([n,items])=>esc(operationTitle(g,n))+' · садок: '+items.length+' · '+items.reduce((sum,[,c])=>sum+(stateOf(c.at(-1).data)==='done'?(c.at(-1).data.qty||0):0),0)+' / '+items.reduce((sum,[,c])=>sum+(c[0].data.qty||0),0)+' шт.').join('<br>')+'</div>':'';
+    const nextOperation=writer&&!g.closed&&stages.size&&lastOperation<99?'<button type="button" data-new-operation="'+esc(first.record)+'">+ Следующая операция Т/О</button>':'';
     const more=writer&&(base.data.ticket||base.data.order)&&!g.closed?'<button data-new-charge="'+esc(base.record)+'" type="button">+ Новая садка</button>':'';
     const decision=me.role==='senior'&&(g.closed||canClose)?'<button type="button" data-order-decision="'+esc(g.key)+'" data-decision="'+(g.closed?'reopen':'close')+'">'+(g.closed?'Открыть наряд':'Закрыть наряд')+'</button>':'';
     const decided=g.decision?'<p class="hint">'+(g.closed?'Наряд закрыт':'Наряд открыт повторно')+' · '+esc(actorName(g.decision))+' · '+esc(fmt(g.decision.recordedAt))+'</p>':'';
-    return '<div class="order-group">'+summary+(opened?header+details+'<div class="action-grid order-actions">'+more+decision+'</div>'+decided:'')+'</div>';
+    return '<div class="order-group">'+summary+(lastOperation>1?'<p class="hint">Кол. — по последней операции: '+esc(operationTitle(g,lastOperation))+'</p>':'')+(opened?stageInfo+header+details+'<div class="action-grid order-actions">'+more+nextOperation+decision+'</div>'+decided:'')+'</div>';
   }).join('');
   return listTop+'<div class="journal-grid"><div class="order-table"><div class="order-summary order-heading"><span></span><span>Наряд</span><span>Наименование</span><span>Дата Н.</span><span>Дата К.</span><span>Кол.</span></div><div class="group">'+(rows||emptyList)+'</div></div></div>';
 }
@@ -10597,7 +10647,7 @@ function assessmentField(value){
     (writer?'<button type="button" id="clearAssessment" '+(value?'':'hidden')+'>Снять оценку</button>':'');
 }
 async function readApi(path,action,fields={}){
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},
     body:JSON.stringify({action,command:uuid(),database:current.database,...fields})});
   const data=await response.json();
   if(!response.ok)throw Error(data.error);
@@ -10681,7 +10731,7 @@ function furnaceScreen(){
   const active=records().filter(e=>e.data.start&&!e.data.end&&e.data.furnace);
   const chargeNumbers=new Map();
   for(const order of journalOrders()){
-    [...order.charges].filter(([,cycles])=>cycles[0].data.workKind!=='hardness_control').forEach(([record],index)=>chargeNumbers.set(record,index+1));
+    for(const charges of operationStages(order).values())charges.forEach(([record],index)=>chargeNumbers.set(record,index+1));
   }
   const headers=['Печь','Наряд','№','Изделие','Сталь','Режим','Темп.'];
   return '<div class="furnaces"><h2>Что сейчас в печах</h2><table class="furnace-live"><colgroup>'+
@@ -10836,8 +10886,15 @@ function selectSteel(value){$('#f-steel').value=value;saveDraft();if($('#review'
 function bindSteel(){const input=$('#f-steel');if(!input||!writer)return;input.oninput=suggestSteels;input.onfocus=suggestSteels;input.onkeydown=ev=>{const options=[...document.querySelectorAll('[data-steel]')];if(ev.key==='Escape'){closeSteels();return}if(['ArrowDown','ArrowUp'].includes(ev.key)&&options.length){ev.preventDefault();steelIndex=(steelIndex+(ev.key==='ArrowDown'?1:-1)+options.length)%options.length;options.forEach((x,i)=>x.setAttribute('aria-selected',String(i===steelIndex)));input.setAttribute('aria-activedescendant',options[steelIndex].id);options[steelIndex].scrollIntoView?.({block:'nearest'})}if(ev.key==='Enter'&&steelIndex>=0&&!$('#steel-options').hidden){ev.preventDefault();selectSteel(options[steelIndex].dataset.steel)}};input.onblur=()=>setTimeout(()=>{if(!document.activeElement?.closest('.steel-control'))closeSteels()},150)}
 function field(n,label,v,type='text',required=false,displayOnly=false){const fixedTicket=(n==='order'&&selected?.startsWith('charge:')&&nextCycle?.ticket===undefined)||n==='ticket'&&(record(selected)?.data.ticket||selected?.startsWith('charge:')||(selected?.startsWith('next:')&&family(record(selected.slice(5))).some(x=>x.data.ticket)));const width={ticket:5,diameter:2,length:3}[n];return `<div class="field"><label for="f-${n}">${label}</label>${n==='order'?'<span class="order-prefix" aria-hidden="true">'+esc(orderPrefix())+'</span>':''}<input id="f-${n}" ${displayOnly?'':'name="'+n+'"'} type="${type}" value="${esc(v)}" ${required?'required':''} ${['qty','orderTotal'].includes(n)?'min="0" max="1000000000" step="1" inputmode="numeric"':''} ${type==='text'?'maxlength="'+(width||500)+'"':''} ${width?'inputmode="numeric"':''} ${type==='datetime-local'?'autocomplete="off"':''} ${!writer?'disabled':fixedTicket||displayOnly?'readonly':''}></div>`}
 function workKindField(d,e,closed){
- const fixed=!!(closed||e?.data.start||e?.data.end||d.cycleOf||family(e).length>1);
+ const fixed=!!(closed||e?.data.start||e?.data.end||d.cycleOf||family(e).length>1||d.operationNo>1);
  return '<div class="field"><label for="f-workKind">Вид работы</label><select id="f-workKind" name="workKind" '+(!writer||fixed?'disabled':'')+'>'+[['heat','Термообработка'],['hardness_control','Контроль твёрдости без Т/О']].map(([value,label])=>'<option value="'+value+'" '+((d.workKind||'heat')===value?'selected':'')+'>'+label+'</option>').join('')+'</select></div>';
+}
+function operationField(d,e,group){
+ if(d.workKind==='hardness_control')return '';
+ const n=d.operationNo||(e?operationNumber(e):1),stages=group?operationStages(group):new Map();
+ if(!stages.has(n))stages.set(n,[]);
+ if(nextCycle?.operationNo&&!stages.has(nextCycle.operationNo))stages.set(nextCycle.operationNo,[]);
+ return '<div class="field"><label for="f-operationNo">Операция по наряду</label><select name="operationNo" id="f-operationNo" '+(e||d.cycleOf||!writer?'disabled':'')+'>'+[...stages.keys()].sort((a,b)=>a-b).map(k=>'<option value="'+k+'" '+(k===n?'selected':'')+'>'+esc(group?operationTitle(group,k):'Операция '+k)+'</option>').join('')+'</select></div>';
 }
 function operationData(e,useDraft=true){
   const draft=useDraft?read(draftKey()):null;
@@ -10849,7 +10906,7 @@ function operationData(e,useDraft=true){
 function detail(useDraft=true){
 const e=record(selected),d=operationData(e,useDraft),control=d.workKind==='hardness_control';
 const root=d.cycleOf&&record(d.cycleOf);
-const group=journalOrders().find(g=>g.events.some(x=>x.record===(e||root)?.record)||selected==='charge:'+g.key);
+const group=journalOrders().find(g=>g.events.some(x=>x.record===(e||root)?.record)||selected==='charge:'+g.key||d.ticket&&g.key==='ticket:'+d.ticket);
 const closed=group?.closed;
 const sharedTotal=group?.total;
 const inheritedSteel=group?.events.find(event=>!event.data.cycleOf&&event.data.steel)?.data.steel;
@@ -10858,8 +10915,9 @@ const totalField=!d.cycleOf||inheritedTotal
   ?field('orderTotal','Всего по наряду, шт.',inheritedTotal?sharedTotal:d.orderTotal,'number',false,inheritedTotal)
   :'';
 const quantityHint=root?'<p class="hint">В садке '+esc(root.data.qty??'—')+' шт.</p>':
-  group?.total!=null?'<p class="hint">Распределено по садкам '+esc([...group.charges.values()].reduce((n,c)=>n+(c[0].data.qty||0),0))+' / '+esc(group.total)+' шт.</p>':'';
-formTimes={start:d.start||'',end:d.end||''};const v={...d,start:d.start?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.start||'')?local(d.start):d.start,end:d.end?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.end||'')?local(d.end):d.end};return `<div class="backbar"><button id="back">‹ Работы</button><span class="hint">${e?esc(e.data.date):d.cycleOf?'Следующий цикл · '+esc(d.ticket||d.order):'Новая операция'}</span></div>${recovery()}${conflictComparison(e)}${dispatchControl(e)}${closed?'<p class="hint">Наряд закрыт. Чтобы исправить запись, сначала открой наряд в списке.</p>':''}${e?'<p class="hint">'+esc(productName(v)||'')+'</p>':''}${cycleList(e||record(d.cycleOf))}<h2>Операция</h2><div class="action-grid">${writer&&e&&!closed&&!control?'<button type="button" id="nextCycle" '+(allowed()?'':'disabled')+'>+ Следующий цикл по наряду</button>':''}</div><form id="form" novalidate><div class="card">${workKindField(d,e,closed)}${field('date','Дата',v.date,'date')}${cycleFields(v,e,closed)}${totalField}${quantityHint}${field('qty',control?'Количество без Т/О, шт.':v.cycleOf?'Количество в цикле, шт.':'Количество в садке, шт.',v.qty,'number')}${steelField(v.steel||inheritedSteel||'')}${control?selectField('hardnessScale','Шкала твёрдости',['','HB','HBW','HRC','HRB','HRA','HV'].map(x=>[x,x||'Не указана']),v.hardnessScale??''):
+  group?.total!=null?'<p class="hint">Распределено по первой операции / без Т/О '+esc(primaryCharges(group).reduce((n,[,c])=>n+(c[0].data.qty||0),0))+' / '+esc(group.total)+' шт.</p>':'';
+const operationHint=group&&d.operationNo>1?'<p class="hint">'+esc(operationTitle(group,d.operationNo))+'. Общий баланс по наряду; количество новой садки может отличаться от предыдущих. До начала должны быть завершены соответствующие штуки предыдущей операции.</p>':'';
+formTimes={start:d.start||'',end:d.end||''};const v={...d,start:d.start?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.start||'')?local(d.start):d.start,end:d.end?.includes('Z')||/[+-]\d\d:\d\d$/.test(d.end||'')?local(d.end):d.end};return `<div class="backbar"><button id="back">‹ Работы</button><span class="hint">${e?esc(e.data.date):d.cycleOf?'Следующий цикл · '+esc(d.ticket||d.order):'Новая операция'}</span></div>${recovery()}${conflictComparison(e)}${dispatchControl(e)}${closed?'<p class="hint">Наряд закрыт. Чтобы исправить запись, сначала открой наряд в списке.</p>':''}${e?'<p class="hint">'+esc(productName(v)||'')+'</p>':''}${cycleList(e||record(d.cycleOf))}<h2>Операция</h2><div class="action-grid">${writer&&e&&!closed&&!control?'<button type="button" id="nextCycle" '+(allowed()?'':'disabled')+'>+ Следующий цикл по наряду</button>':''}</div><form id="form" novalidate><div class="card">${workKindField(d,e,closed)}${operationField(d,e,group)}${field('date','Дата',v.date,'date')}${cycleFields(v,e,closed)}${totalField}${operationHint}${quantityHint}${field('qty',control?'Количество без Т/О, шт.':v.cycleOf?'Количество в цикле, шт.':'Количество в садке, шт.',v.qty,'number')}${steelField(v.steel||inheritedSteel||'')}${control?selectField('hardnessScale','Шкала твёрдости',['','HB','HBW','HRC','HRB','HRA','HV'].map(x=>[x,x||'Не указана']),v.hardnessScale??''):
 selectField('mode','Режим',[['','Выбери'],...modes.map(x=>[x,x])],v.mode)+mediumField(v.medium||'')+selectField('furnace','Печь №',[['','Печь не указана'],...Object.entries(furnaces)],v.furnace)+
 '<p id="recommendedMedium" class="hint" aria-live="polite"></p>'+field('actualMedium','Фактическая среда (если изменена)',v.actualMedium||'')+'<button class="regime" type="button" aria-label="Открыть каталог режимов">Каталог режимов</button>'+referenceFields(v)}${field('initial','Твёрдость начальная',v.initial)}</div><div class="card">
 ${control?'<h2>Контроль без Т/О</h2><p class="hint">Количество — изделия, прошедшие без нагрева, а не число замеренных образцов. Соответствие оценивается человеком.</p>':field('start','Начало',v.start,'datetime-local')}
@@ -10869,10 +10927,10 @@ ${assessmentField(v.conformity)}
 </div>${control?'':'<section class="card thermal-view" aria-label="Терморежим"><button type="button" id="viewChart">Просмотр терморежима</button><div id="temperatureChart" role="status" aria-live="polite"></div></section>'}<div class="card instruction-note"><h3>Технологическая инструкция</h3>
 ${boot.heatInstructionUrl?'<a href="'+esc(boot.heatInstructionUrl)+'">Открыть действующую ТИ</a>':'<p class="hint">Ссылка на действующую ТИ пока не настроена</p>'}
 </div><div class="error" id="error" role="alert" tabindex="-1">${esc(formError)}</div>${writer&&!closed?`<button class="primary" id="save" ${allowed()?'':'disabled'}>Сохранить</button><button type="button" id="discardEdits" hidden>Отменить изменения</button>`:''}<p class="hint">Очередь можно заполнить заранее: неизвестное оставь пустым. Например, твёрдость: 35 HRC. «Сейчас» подставляет время — запись появится после сохранения.</p></form>${deletionAllowed&&e&&!closed?'<button type="button" id="voidOperation" '+(pending||busy?'disabled':'')+'>Удалить запись</button>':''}${me.role==='senior'&&e&&!closed&&stateOf(e.data)==='done'?`<button class="primary reviewbutton" id="review" ${allowed()&&!reviewed(e)&&!dirty?'':'disabled'}>${reviewed(e)?'Запись проверена ✓':'Проверить запись'}</button><p class="hint">Проверка записи старшим не разрешает выпуск продукции.</p>`:''}${e?`<details><summary>История записи · ${entries().filter(x=>x.record===selected).length}</summary><div class="history">${auditHTML(entries().filter(x=>x.record===selected))}</div></details>`:''}`}
-function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0330';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();if(isDetail&&!showFurnaces){$('#main').innerHTML=detail(false);formBaseline=formSignature(formData($('#form'),formTimes,false));}$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();if(isDetail&&!showFurnaces&&writer)saveDraft();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
+function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0331';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();if(isDetail&&!showFurnaces){$('#main').innerHTML=detail(false);formBaseline=formSignature(formData($('#form'),formTimes,false));}$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();if(isDetail&&!showFurnaces&&writer)saveDraft();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
 if($('#globalJournalHistory'))$('#globalJournalHistory').onclick=openJournalHistory;
 if($('#openJournalFilter'))$('#openJournalFilter').onclick=openJournalFilter;
-if($('#clearJournalFilter'))$('#clearJournalFilter').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';render()};
+if($('#clearJournalFilter'))$('#clearJournalFilter').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',furnace:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';render()};
 if($('#dispatcherCheck'))$('#dispatcherCheck').onchange=async ev=>{if(me.role!=='dispatcher'||busy||pending)return;await append({id:uuid(),record:selected,dispatchOf:record(selected).id,accounted:ev.target.checked})};
 for(const [id,assign] of [['orderBy',v=>orderBy=v],['period',v=>period=v],['dateFrom',v=>dateFrom=v],['dateTo',v=>dateTo=v]]){
   const field=$('#'+id);
@@ -10902,7 +10960,7 @@ if($('#scanJournal'))$('#scanJournal').onclick=()=>{
     orderSearch=number;
     period='all';
     filter='all';
-    journalFilters={actor:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};
+    journalFilters={actor:'',furnace:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};
     flatJournal=false;
     openOrders.add('ticket:'+number);
     render();
@@ -10930,9 +10988,9 @@ if($('#scanTicket'))$('#scanTicket').onclick=()=>{
 if($('#clearOrderSearch'))$('#clearOrderSearch').onclick=()=>{ticketScan=false;orderSearch='';render()};
 if($('#nextCycle'))$('#nextCycle').onclick=()=>{if(!allowed())return;if(dirty)saveDraft();formError='';const e=record(selected),d=e.data;logCycleOpen(e.record);nextCycle={...empty(),cycleOf:d.cycleOf||e.record,ticket:d.ticket||family(e).find(x=>x.data.ticket)?.data.ticket||'',order:d.order,name:d.name,product:d.product,
   diameter:d.diameter,length:d.length,qrProduct:d.qrProduct,qrHardness:d.qrHardness,qty:d.qty,steel:d.steel,initial:d.end?d.final:d.initial,
-  hardnessScale:d.hardnessScale??(d.end?'':'HB')};selected='next:'+nextCycle.cycleOf;dirty=!!read(draftKey());render()};
-if($('#form')){$('#form').oninput=captureTimeEdit;$('#form').onchange=ev=>{captureTimeEdit(ev);if(ev.target.name==='conformity')$('#clearAssessment').hidden=false;if(['steel','mode','product','diameter','length'].includes(ev.target.name))showRecommendation()};$('#form').onsubmit=save;bindSteel();showRecommendation();
-const clear=$('#clearAssessment');if(clear)clear.onclick=()=>{for(const input of $('#form').elements.conformity)input.checked=false;saveDraft();render()};}if($('#back'))$('#back').onclick=()=>{saveDraft();selected=null;dirty=false;render()};if($('#review'))$('#review').onclick=()=>append({id:uuid(),record:selected,reviewOf:record(selected).id});if($('#retry'))$('#retry').onclick=send;if($('#pendingExport'))$('#pendingExport').onclick=()=>download('kist-unconfirmed.json',pending);if($('#refresh'))$('#refresh').onclick=refreshPending;
+  operationNo:operationNumber(e),mode:operationNumber(e)>1?d.mode:'',hardnessScale:d.hardnessScale??(d.end?'':'HB')};selected='next:'+nextCycle.cycleOf;dirty=!!read(draftKey());render()};
+if($('#form')){$('#form').oninput=captureTimeEdit;$('#form').onchange=ev=>{captureTimeEdit(ev);if(ev.target.name==='conformity')$('#clearAssessment').hidden=false;if(ev.target.name==='operationNo'){const d=formData(),g=journalOrders().find(g=>g.key==='ticket:'+d.ticket||g.events.some(e=>e.data.order===d.order));const stage=g&&operationStages(g).get(d.operationNo);d.mode=stage?.[0]?.[1]?.[0]?.data.mode||'';write(draftKey(),d);render();return}if(['steel','mode','product','diameter','length'].includes(ev.target.name))showRecommendation()};$('#form').onsubmit=save;bindSteel();showRecommendation();
+const clear=$('#clearAssessment');if(clear)clear.onclick=()=>{for(const input of $('#form').elements.conformity)input.checked=false;saveDraft();render()};}if($('#back'))$('#back').onclick=leaveCard;if($('#review'))$('#review').onclick=()=>append({id:uuid(),record:selected,reviewOf:record(selected).id});if($('#retry'))$('#retry').onclick=send;if($('#pendingExport'))$('#pendingExport').onclick=()=>download('kist-unconfirmed.json',pending);if($('#refresh'))$('#refresh').onclick=refreshPending;
 if($('#voidOperation'))$('#voidOperation').onclick=()=>{
   if(pending||busy)return;
   const reason=prompt('Причина удаления этой операции. Она будет исключена из рабочего журнала с сохранением истории.');
@@ -10958,7 +11016,8 @@ async function save(ev){ev.preventDefault();formError='';notice='';if(!allowed()
   Object.assign(d,{start:'',furnace:'',mode:'',medium:'',actualMedium:'',repeat:false,cycleOf:''});
   if(!d.end||!d.final.trim()||!d.hardnessScale||!d.qrHardness?.trim()||d.conformity!=='yes'||!(Number(d.qty)>0))throw Error('Для контроля без Т/О укажи время, твёрдость, шкалу, требование, количество и положительную оценку');
  }
- d.medium=d.medium||'';d.qty=d.qty.trim()===''?null:Number(d.qty);if(d.qty!==null&&(!Number.isInteger(d.qty)||d.qty<0||d.qty>1000000000))throw Error('Количество, если указано, — целое число от 0 до 1000000000.');for(const k of ['start','end'])if(d[k]){const t=new Date(d[k]);if(Number.isNaN(t.getTime())||t>new Date)throw Error('Проверь дату и время: будущий факт сохранить нельзя.');d[k]=t.toISOString()}if(d.workKind!=='hardness_control'&&d.end&&!d.start)throw Error('Укажи начало обработки.');if(d.workKind!=='hardness_control'&&d.end&&new Date(d.end)<new Date(d.start))throw Error('Окончание раньше начала.');d.steel=d.steel.trim();d.final=d.final.trim();if(!!d.end!==!!d.final)throw Error('Для завершения укажи окончание и конечную твёрдость.');await append({id:uuid(),record:record(selected)?selected:uuid(),data:d})}catch(e){error(e.message)}}
+ if(d.operationNo>1&&(!d.mode||!(Number(d.qty)>0)))throw Error('Для последующей операции укажи режим и количество в новой садке');
+ d.medium=d.medium||'';d.qty=d.qty.trim()===''?null:Number(d.qty);if(d.qty!==null&&(!Number.isInteger(d.qty)||d.qty<0||d.qty>1000000000))throw Error('Количество, если указано, — целое число от 0 до 1000000000.');for(const k of ['start','end'])if(d[k]){const t=new Date(d[k]);if(Number.isNaN(t.getTime())||t>new Date)throw Error('Проверь дату и время: будущий факт сохранить нельзя.');d[k]=t.toISOString()}if(d.workKind!=='hardness_control'&&d.end&&!d.start)throw Error('Укажи начало обработки.');if(d.workKind!=='hardness_control'&&d.end&&new Date(d.end)<new Date(d.start))throw Error('Окончание раньше начала.');d.steel=d.steel.trim();d.final=d.final.trim();if(!!d.end!==!!d.final)throw Error('Для завершения укажи окончание и конечную твёрдость.');validateOperationPlan(d);await append({id:uuid(),record:record(selected)?selected:uuid(),data:d})}catch(e){error(e.message)}}
 $('#screenBack').onclick=()=>{if(pending||busy){toast('Дождись подтверждения записи');return}if(showFurnaces){showFurnaces=false;render();return}if(selected!==null){$('#back')?.click();return}let internal=false;try{internal=new URL(document.referrer).origin===location.origin}catch{}if(internal&&history.length>1)history.back();else location.href=demo?'./eye.html':'/eye'};
 $('#furnaceView').onclick=()=>{showFurnaces=true;render();updateTemperatures()};
 $('#add').onclick=()=>{if(dirty)saveDraft();nextCycle=null;logCycleOpen('');formError='';selected='new';dirty=!!read(draftKey());render();$('#f-ticket')?.focus()};$('#main').onclick=e=>{
@@ -10973,18 +11032,26 @@ $('#add').onclick=()=>{if(dirty)saveDraft();nextCycle=null;logCycleOpen('');form
     if(allowed()&&confirm(decision.textContent+'?'))append({id:uuid(),record:decision.dataset.orderDecision,orderDecision:decision.dataset.decision});
     return;
   }
+  const operation=e.target.closest('[data-new-operation]');
+  if(operation){
+    if(!allowed())return;
+    const first=record(operation.dataset.newOperation),g=journalOrders().find(g=>g.events.some(e=>e.record===first.record)),stages=operationStages(g),number=Math.max(...stages.keys())+1,d=first.data;
+    if(!stages.size||number>99)return;
+    nextCycle={...empty(),cycleOf:'',ticket:d.ticket,order:d.order,name:d.name,product:d.product,diameter:d.diameter,length:d.length,steel:d.steel,qrProduct:d.qrProduct,qrHardness:d.qrHardness,hardnessScale:d.hardnessScale||'HB',operationNo:number,mode:'',orderTotal:null};
+    selected='charge:'+g.key+':op:'+number;dirty=!!read(draftKey());formError='';render();return;
+  }
   const charge=e.target.closest('[data-new-charge]');
   if(charge){
     if(!allowed())return;
     const first=record(charge.dataset.newCharge),d=first.data,g=journalOrders().find(o=>o.events.includes(first)||o.events.some(x=>x.record===first.record));
     nextCycle={...empty(),cycleOf:'',...(d.ticket?{ticket:d.ticket}:{}),order:d.order,product:d.product,name:d.name,diameter:d.diameter,length:d.length,
-      orderTotal:null,qrProduct:d.qrProduct,qrHardness:d.qrHardness,steel:d.steel,hardnessScale:d.hardnessScale||'HB'};
-    selected='charge:'+g.key;dirty=!!read(draftKey());formError='';render();return;
+      operationNo:operationNumber(first),mode:d.mode||'',orderTotal:null,qrProduct:d.qrProduct,qrHardness:d.qrHardness,steel:d.steel,hardnessScale:d.hardnessScale||'HB'};
+    selected='charge:'+g.key+':op:'+operationNumber(first);dirty=!!read(draftKey());formError='';render();return;
   }
   const furnace=e.target.closest('[data-furnace]');if(furnace){openFurnaceHistory(furnace.dataset.furnace);return}if(e.target.closest('.regime')){saveDraft();window.open((demo?'./heat.html':'/heat')+'?steel='+encodeURIComponent($('#f-steel').value),'_blank','noopener');return}const steel=e.target.closest('[data-steel]');if(steel){selectSteel(steel.dataset.steel);return}const row=e.target.closest('[data-record]');if(row){if(pending||busy)return;if(dirty)saveDraft();showFurnaces=false;nextCycle=null;formError='';selected=row.dataset.record;comparison=read(key+'.conflict.'+selected);dirty=!!read(draftKey());render();return}const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;render()}const n=e.target.closest('[data-now]');if(n){const name=n.dataset.now;formTimes[name]=now();$('#f-'+name).value=local(formTimes[name]);saveDraft();if($('#review'))$('#review').disabled=true}};
 const links=document.createElement('div');links.className='utility';links.innerHTML=(['admin','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./heat.html':'/heat')+'">'+(['admin','senior'].includes(me.role)?'Корректировка базы терморежимов':'База терморежимов')+'</a>':'')+'<a href="'+(demo?'./eye.html':'/eye')+'">Суперглаз</a>'+(['admin','dispatcher','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./dispatch.html':'/dispatch')+'">Заказы-наряды</a>':'')+((demo||me.role==='admin')?'<a href="'+(demo?'./admin.html':'/admin')+'">Администрирование</a>':'');document.querySelector('.bottom').prepend(links);
 const productionPaths={technologist:'technology',worker:'worker',saw:'saw',hr:'hr',qc:'qc',master:'master',qc_chief:'quality',production_chief:'production'};if(productionPaths[me.role])links.insertAdjacentHTML('afterbegin','<a href="'+(demo?'./'+productionPaths[me.role]+'.html':'/'+productionPaths[me.role])+'">Моё рабочее место</a>');
-$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0330'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
+$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
 window.addEventListener('beforeunload',e=>{if(pending||dirty){e.preventDefault();e.returnValue=''}});render();if(!demo)setInterval(async()=>{if(pending||busy||selected!==null||document.hidden)return;if(showFurnaces)updateTemperatures();try{const r=await fetch('/api/state',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.error);if(selected!==null||pending||busy||j.revision<current.revision)return;const changed=j.revision!==current.revision;accept(j);if(changed)render()}catch(e){status('Связь с сервером не подтверждена: '+e.message)}},5000);
 })();
 </script></body></html>
