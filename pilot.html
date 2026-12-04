@@ -10295,7 +10295,7 @@ function status(s){if(s!==undefined)notice=s;const message=notice||(pending?'З�
 function download(name,data){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function accept(j){if(j.database!==boot.database)throw Error('База заменена. Перезагрузите страницу и войдите заново.');current={...j,user:me}}
 function error(s){formError=s;const e=$('#error');if(e){e.textContent=s;e.focus()}else status(s)}
-async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
+async function send(){if(!pending||busy||conflict)return;busy=true;render();status('Сохраняем…');try{const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0332'},body:JSON.stringify(pending)}),j=await r.json();if(!r.ok){if(r.status===409)conflict=true;const e=Error(j.error||'Ошибка сохранения');e.status=r.status;throw e}accept(j);notice="";formError="";const pendingRecord=pending.body?.simpleJournal?.at(-1)?.record;pending=null;if(comparison&&comparison.record===pendingRecord){localStorage.removeItem(key+'.conflict.'+comparison.record);comparison=null}localStorage.removeItem(key+'.pending');localStorage.removeItem(read(key+'.pendingDraft')||draftKey());localStorage.removeItem(key+'.pendingDraft');selected=null;dirty=false;toast('Сохранено')}catch(e){if([400,403,404,413,415,422].includes(e.status)){pending=null;localStorage.removeItem(key+'.pending')}status(e.message);error(e.message)}finally{busy=false;render()}}
 let formBaseline=null;
 const draftKey=()=>key+'.draft.'+(selected||'new');function clearDraft(){localStorage.removeItem(draftKey())}function formData(f=$('#form'),times=formTimes,useDraft=true){
  if(!f)return null;
@@ -10390,6 +10390,8 @@ function dispatchReason(e){
   if(!e.data.end||!e.data.final)return 'Сначала заверши обработку';
   if(e.data.conformity!=='yes')return 'Нужна положительная оценка результата';
   if(!reviewed(e))return 'Сначала результат подтверждает Старший термист';
+  if(e.data.qty==null)return 'Для учёта укажи количество изделий';
+  if(!readyAmount(e))return 'Подтверждённое количество передано в последующую обработку';
   return '';
 }
 function accounted(e){
@@ -10402,11 +10404,11 @@ function accounted(e){
     if(event.data||event.voidReason)changed=i;
     if(event.dispatchOf)mark={...event,index:i};
   });
-  return !!(mark?.accounted&&mark.dispatchOf===e.id&&mark.index>changed);
+  return !!(mark?.accounted&&mark.dispatchOf===e.id&&mark.index>changed&&(mark.dispatchQty??e.data.qty)===readyAmount(e));
 }
 function dispatchControl(e){
   const reason=dispatchReason(e),checked=accounted(e),editable=me.role==='dispatcher'&&!busy&&!pending&&!reason;
-  return '<div class="dispatcher-control"><label><input type="checkbox" id="dispatcherCheck" '+(checked?'checked ':'')+(editable?'':'disabled')+'> Диспетчер</label><p class="hint">'+esc(checked?'Перенос результатов в Цех_сводная отмечен.':reason||(me.role==='dispatcher'?'Отметь после ручного переноса результатов в Цех_сводная.':'Отметку переноса ставит Диспетчер.'))+'</p></div>';
+  return '<div class="dispatcher-control"><label><input type="checkbox" id="dispatcherCheck" '+(checked?'checked ':'')+(editable?'':'disabled')+'> Диспетчер</label><p class="hint">'+esc(checked?'Перенос результатов в Цех_сводная отмечен.':reason||(me.role==='dispatcher'?'Отметь после ручного переноса результатов в Цех_сводная.':'Отметку переноса ставит Диспетчер.'))+'</p>'+(e&&readyAmount(e)>0&&readyAmount(e)!==e.data.qty?'<p class="hint">К учёту по текущему сводному балансу: '+readyAmount(e)+' шт.</p>':'')+'</div>';
 }
 function auditData(d){
  const common='<br>'+esc((d.ticket||d.order)+' · '+productName(d)+' · '+(d.qty??'—')+' шт. · '+d.steel);
@@ -10421,6 +10423,7 @@ function auditHTML(events){
     const d=event.data||source.get(event.record),label=event.dispatchOf?(event.accounted?'Диспетчер отметил перенос в Цех_сводная':'Диспетчер снял отметку переноса'):event.voidReason?'Удалена рабочая запись':event.reviewOf?'Проверка Старшим термистом':event.orderDecision?(event.orderDecision==='close'?'Наряд закрыт':'Наряд открыт повторно'):'Сохранение записи';
     rows.push({event,html:'<p><b>'+esc(label)+'</b><br>'+esc(actorName(event))+' · '+esc(fmt(event.recordedAt))+
       (d?auditData(d):'<br>'+esc(event.record))+
+      (event.dispatchQty?'<br>Учтено по актуальному балансу: '+esc(event.dispatchQty)+' шт.':'')+
       (event.voidReason?'<br>Причина: '+esc(event.voidReason):'')+'</p>'});
   }
   return rows.sort((a,b)=>a.event.recordedAt.localeCompare(b.event.recordedAt)).map(row=>row.html).join('');
@@ -10490,6 +10493,20 @@ function operationStages(group){
 function operationTitle(group,number){const stages=operationStages(group),names=[...new Set((stages.get(number)||[]).map(([,cycles])=>cycles[0].data.mode).filter(Boolean))];return 'Операция '+number+(names.length===1?' · '+names[0]:'')}
 function currentCharges(group){const stages=operationStages(group),last=Math.max(1,...stages.keys());return [...group.charges].filter(([,cycles])=>cycles[0].data.workKind==='hardness_control'||operationNumber(cycles[0])===last)}
 function primaryCharges(group){return [...group.charges].filter(([,cycles])=>cycles[0].data.workKind==='hardness_control'||operationNumber(cycles[0])===1)}
+function readyQuantities(group){
+ const quantities=new Map([...group.charges.keys()].map(root=>[root,0])),stages=operationStages(group);
+ for(const [number,charges] of stages){
+  const good=charges.filter(([,cycles])=>{const e=cycles.at(-1);return reviewed(e)&&e.data.conformity==='yes'});
+  const confirmed=good.reduce((sum,[,c])=>sum+(c.at(-1).data.qty||0),0);
+  const completed=charges.reduce((sum,[,c])=>sum+(stateOf(c.at(-1).data)==='done'?(c.at(-1).data.qty||0):0),0);
+  const startedNext=(stages.get(number+1)||[]).reduce((sum,[,c])=>sum+(c.some(e=>e.data.start)?(c[0].data.qty||0):0),0);
+  let returned=Math.min(confirmed,Math.max(0,startedNext-(completed-confirmed)));
+  for(const [root,cycles] of good){const quantity=cycles.at(-1).data.qty;if(quantity==null){quantities.set(root,null);continue}const consumed=Math.min(returned,quantity);returned-=consumed;quantities.set(root,quantity-consumed)}
+ }
+ for(const [root,cycles] of group.charges){const e=cycles.at(-1);if(e.data.workKind==='hardness_control'&&reviewed(e)&&e.data.conformity==='yes')quantities.set(root,e.data.qty||0)}
+ return quantities;
+}
+function readyAmount(event){if(!event)return 0;const root=event.data.cycleOf||event.record,group=journalOrders().find(g=>g.charges.has(root));return group?readyQuantities(group).get(root)||0:0}
 function validateOperationPlan(data){
  const projected=records().filter(e=>e.record!==selected);
  projected.push({record:record(selected)?selected:'candidate-'+uuid(),id:'candidate',actor:me.login,recordedAt:now(),data});
@@ -10560,17 +10577,17 @@ function list(){
     const starts=g.events.map(e=>e.data.start).filter(Boolean).sort((a,b)=>Date.parse(a)-Date.parse(b));
     const ends=g.events.map(e=>e.data.end).filter(Boolean).sort((a,b)=>Date.parse(a)-Date.parse(b));
     const approved=e=>reviewed(e)&&e.data.conformity==='yes'?(e.data.qty||0):0;
-    const confirmed=counted.reduce((n,[,cycles])=>n+approved(cycles.at(-1)),0);
+    const ready=readyQuantities(g),confirmed=[...ready.values()].some(n=>n==null)?null:[...ready.values()].reduce((sum,n)=>sum+n,0);
     // The visible quantity tracks completed processing; closing still requires reviewed conformity.
     const processed=e=>stateOf(e.data)==='done'?(e.data.qty??null):0;
     const sumKnown=values=>values.every(n=>n!==null)?values.reduce((sum,n)=>sum+n,0):null;
-    const completed=sumKnown(counted.map(([,cycles])=>processed(cycles.at(-1))));
+    const completed=confirmed;
     const allocated=sumKnown(primaryCharges(g).map(([,cycles])=>cycles[0].data.qty??null));
     const total=g.total??allocated;
     const count=(done,plan)=>(done??'—')+'/'+(plan??'—');
-    const countTitle=(lastOperation>1?operationTitle(g,lastOperation)+'; ':'')+'Обработано: '+(completed??'нет данных')+'; '+
+    const countTitle=(lastOperation>1?operationTitle(g,lastOperation)+'; ':'')+'Годных подтверждено: '+(completed??'нет данных')+'; '+
       (g.total!=null?'всего по наряду: ':'записано по садкам: ')+(total??'нет данных');
-    const first=g.events[0], canClose=g.total!==null&&confirmed===g.total&&counted.every(([,cycles])=>approved(cycles.at(-1))===cycles[0].data.qty&&approved(cycles.at(-1))>0);
+    const first=g.events[0], canClose=g.total!==null&&confirmed===g.total&&(counted.every(([,cycles])=>approved(cycles.at(-1))===cycles[0].data.qty&&approved(cycles.at(-1))>0)||charges.every(([,c])=>c[0].data.qty>0&&stateOf(c.at(-1).data)==='done'));
     const summary='<button class="order-summary" aria-expanded="'+opened+'" data-order-toggle="'+esc(g.key)+'"><span>'+(opened?'▾':'▸')+'</span>'+cells(g.events.find(e=>e.data.ticket)?.data.ticket||ticket(first),100)+cells(productName(first.data)||'—',100)+cells(shortDate(starts[0]),100)+cells(shortDate(ends.at(-1)),100)+'<span class="'+(g.closed?'order-closed':'order-open')+'" title="'+esc(countTitle)+'">'+count(completed,total)+'</span>'+'</button>';
     const visibleCharges=charges.map(([root,cycles],i)=>({root,cycles,i,latest:journalFilters.furnace?cycles.filter(matches).at(-1):cycles.at(-1)}))
       .filter(c=>c.latest&&matches(c.latest));
@@ -10590,9 +10607,9 @@ function list(){
     const more=writer&&(base.data.ticket||base.data.order)&&!g.closed?'<button data-new-charge="'+esc(base.record)+'" type="button">+ Новая садка</button>':'';
     const decision=me.role==='senior'&&(g.closed||canClose)?'<button type="button" data-order-decision="'+esc(g.key)+'" data-decision="'+(g.closed?'reopen':'close')+'">'+(g.closed?'Открыть наряд':'Закрыть наряд')+'</button>':'';
     const decided=g.decision?'<p class="hint">'+(g.closed?'Наряд закрыт':'Наряд открыт повторно')+' · '+esc(actorName(g.decision))+' · '+esc(fmt(g.decision.recordedAt))+'</p>':'';
-    return '<div class="order-group">'+summary+(lastOperation>1?'<p class="hint">Кол. — по последней операции: '+esc(operationTitle(g,lastOperation))+'</p>':'')+(opened?stageInfo+header+details+'<div class="action-grid order-actions">'+more+nextOperation+decision+'</div>'+decided:'')+'</div>';
+    return '<div class="order-group">'+summary+(lastOperation>1?'<p class="hint">Годных — подтверждено Старшим по всем операциям, без повторного счёта</p>':'')+(opened?stageInfo+header+details+'<div class="action-grid order-actions">'+more+nextOperation+decision+'</div>'+decided:'')+'</div>';
   }).join('');
-  return listTop+'<div class="journal-grid"><div class="order-table"><div class="order-summary order-heading"><span></span><span>Наряд</span><span>Наименование</span><span>Дата Н.</span><span>Дата К.</span><span>Кол.</span></div><div class="group">'+(rows||emptyList)+'</div></div></div>';
+  return listTop+'<div class="journal-grid"><div class="order-table"><div class="order-summary order-heading"><span></span><span>Наряд</span><span>Наименование</span><span>Дата Н.</span><span>Дата К.</span><span title="Подтверждённые годные / всего по наряду">Годн.</span></div><div class="group">'+(rows||emptyList)+'</div></div></div>';
 }
 function family(e){
   if(!e)return [];
@@ -10647,7 +10664,7 @@ function assessmentField(value){
     (writer?'<button type="button" id="clearAssessment" '+(value?'':'hidden')+'>Снять оценку</button>':'');
 }
 async function readApi(path,action,fields={}){
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0332'},
     body:JSON.stringify({action,command:uuid(),database:current.database,...fields})});
   const data=await response.json();
   if(!response.ok)throw Error(data.error);
@@ -10927,11 +10944,11 @@ ${assessmentField(v.conformity)}
 </div>${control?'':'<section class="card thermal-view" aria-label="Терморежим"><button type="button" id="viewChart">Просмотр терморежима</button><div id="temperatureChart" role="status" aria-live="polite"></div></section>'}<div class="card instruction-note"><h3>Технологическая инструкция</h3>
 ${boot.heatInstructionUrl?'<a href="'+esc(boot.heatInstructionUrl)+'">Открыть действующую ТИ</a>':'<p class="hint">Ссылка на действующую ТИ пока не настроена</p>'}
 </div><div class="error" id="error" role="alert" tabindex="-1">${esc(formError)}</div>${writer&&!closed?`<button class="primary" id="save" ${allowed()?'':'disabled'}>Сохранить</button><button type="button" id="discardEdits" hidden>Отменить изменения</button>`:''}<p class="hint">Очередь можно заполнить заранее: неизвестное оставь пустым. Например, твёрдость: 35 HRC. «Сейчас» подставляет время — запись появится после сохранения.</p></form>${deletionAllowed&&e&&!closed?'<button type="button" id="voidOperation" '+(pending||busy?'disabled':'')+'>Удалить запись</button>':''}${me.role==='senior'&&e&&!closed&&stateOf(e.data)==='done'?`<button class="primary reviewbutton" id="review" ${allowed()&&!reviewed(e)&&!dirty?'':'disabled'}>${reviewed(e)?'Запись проверена ✓':'Проверить запись'}</button><p class="hint">Проверка записи старшим не разрешает выпуск продукции.</p>`:''}${e?`<details><summary>История записи · ${entries().filter(x=>x.record===selected).length}</summary><div class="history">${auditHTML(entries().filter(x=>x.record===selected))}</div></details>`:''}`}
-function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0331';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();if(isDetail&&!showFurnaces){$('#main').innerHTML=detail(false);formBaseline=formSignature(formData($('#form'),formTimes,false));}$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();if(isDetail&&!showFurnaces&&writer)saveDraft();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
+function render(){const isDetail=selected!==null;$('#furnaceView').hidden=isDetail||showFurnaces;$('#screen').textContent=(showFurnaces?'Что в печах':isDetail?'M05-20':'M05-19')+' · UI044 · 0332';$('#heading').textContent=showFurnaces?'Что в печах':isDetail?'Операции':me.role==='senior'?'Старший термист':me.role==='dispatcher'?'Диспетчер':me.role==='admin'?'Администратор':me.role==='supervisor'?'Супервайзер':'Термист';$('#who').textContent=demo?'':me.login+(displayName?' — '+displayName:'');$('#who').hidden=demo;$('#legend').hidden=isDetail||showFurnaces;$('#add').hidden=isDetail||showFurnaces||!writer;$('#add').disabled=!allowed();if(isDetail&&!showFurnaces){$('#main').innerHTML=detail(false);formBaseline=formSignature(formData($('#form'),formTimes,false));}$('#main').innerHTML=showFurnaces?furnaceScreen():isDetail?detail():list();if(isDetail&&!showFurnaces&&writer)saveDraft();const historyArea=$('#journalHistory');if(historyArea)historyArea.innerHTML=!isDetail&&!showFurnaces&&historyAllowed?'<button type="button" id="globalJournalHistory">История записи · '+entries().length+'</button>':'';status();
 if($('#globalJournalHistory'))$('#globalJournalHistory').onclick=openJournalHistory;
 if($('#openJournalFilter'))$('#openJournalFilter').onclick=openJournalFilter;
 if($('#clearJournalFilter'))$('#clearJournalFilter').onclick=()=>{period='all';dateFrom='';dateTo='';orderSearch='';ticketScan=false;journalFilters={actor:'',furnace:'',repeat:false,reviewed:false,unreviewed:false,unaccounted:false};filter='all';render()};
-if($('#dispatcherCheck'))$('#dispatcherCheck').onchange=async ev=>{if(me.role!=='dispatcher'||busy||pending)return;await append({id:uuid(),record:selected,dispatchOf:record(selected).id,accounted:ev.target.checked})};
+if($('#dispatcherCheck'))$('#dispatcherCheck').onchange=async ev=>{if(me.role!=='dispatcher'||busy||pending)return;await append({id:uuid(),record:selected,dispatchOf:record(selected).id,accounted:ev.target.checked,...(ev.target.checked?{dispatchQty:readyAmount(record(selected))}:{})})};
 for(const [id,assign] of [['orderBy',v=>orderBy=v],['period',v=>period=v],['dateFrom',v=>dateFrom=v],['dateTo',v=>dateTo=v]]){
   const field=$('#'+id);
   if(field)field.onchange=()=>{assign(field.value);render()};
@@ -11051,7 +11068,7 @@ $('#add').onclick=()=>{if(dirty)saveDraft();nextCycle=null;logCycleOpen('');form
   const furnace=e.target.closest('[data-furnace]');if(furnace){openFurnaceHistory(furnace.dataset.furnace);return}if(e.target.closest('.regime')){saveDraft();window.open((demo?'./heat.html':'/heat')+'?steel='+encodeURIComponent($('#f-steel').value),'_blank','noopener');return}const steel=e.target.closest('[data-steel]');if(steel){selectSteel(steel.dataset.steel);return}const row=e.target.closest('[data-record]');if(row){if(pending||busy)return;if(dirty)saveDraft();showFurnaces=false;nextCycle=null;formError='';selected=row.dataset.record;comparison=read(key+'.conflict.'+selected);dirty=!!read(draftKey());render();return}const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;render()}const n=e.target.closest('[data-now]');if(n){const name=n.dataset.now;formTimes[name]=now();$('#f-'+name).value=local(formTimes[name]);saveDraft();if($('#review'))$('#review').disabled=true}};
 const links=document.createElement('div');links.className='utility';links.innerHTML=(['admin','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./heat.html':'/heat')+'">'+(['admin','senior'].includes(me.role)?'Корректировка базы терморежимов':'База терморежимов')+'</a>':'')+'<a href="'+(demo?'./eye.html':'/eye')+'">Суперглаз</a>'+(['admin','dispatcher','senior','thermist'].includes(me.role)?'<a href="'+(demo?'./dispatch.html':'/dispatch')+'">Заказы-наряды</a>':'')+((demo||me.role==='admin')?'<a href="'+(demo?'./admin.html':'/admin')+'">Администрирование</a>':'');document.querySelector('.bottom').prepend(links);
 const productionPaths={technologist:'technology',worker:'worker',saw:'saw',hr:'hr',qc:'qc',master:'master',qc_chief:'quality',production_chief:'production'};if(productionPaths[me.role])links.insertAdjacentHTML('afterbegin','<a href="'+(demo?'./'+productionPaths[me.role]+'.html':'/'+productionPaths[me.role])+'">Моё рабочее место</a>');
-$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0331'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
+$('#export').onclick=()=>download('kist-journal.json',{...current,user:{login:me.login,role:me.role}});$('#logout').onclick=async()=>{if(pending||dirty){toast('Сначала сохрани введённую запись');return}if(demo){if(confirm('Сбросить только это учебное демо?')){localStorage.removeItem(key+'.demo');location.reload()}return}try{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':me.csrf,'X-KIST-Client':'0332'},body:'{}'});if(!r.ok)throw Error('Не удалось выйти');location.reload()}catch(e){status(e.message)}};
 window.addEventListener('beforeunload',e=>{if(pending||dirty){e.preventDefault();e.returnValue=''}});render();if(!demo)setInterval(async()=>{if(pending||busy||selected!==null||document.hidden)return;if(showFurnaces)updateTemperatures();try{const r=await fetch('/api/state',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.error);if(selected!==null||pending||busy||j.revision<current.revision)return;const changed=j.revision!==current.revision;accept(j);if(changed)render()}catch(e){status('Связь с сервером не подтверждена: '+e.message)}},5000);
 })();
 </script></body></html>
